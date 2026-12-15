@@ -38,13 +38,13 @@
 
             <div class="col-12">
                 <div class="statistics-card">
-                    <form method="GET" action="{{ route('spmb.index') }}" class="row g-2 mb-4">
-                        <div class="col-12 col-md-2">
+                    <form method="GET" action="{{ route('spmb.index') }}" class="row g-2 align-items-end mb-4">
+                        <div class="col-12 col-lg-4">
                             <input type="text" name="search" class="form-control"
                                 placeholder="Cari nama, NISN, NIK, no. pendaftaran..."
                                 value="{{ $filters['search'] ?? '' }}">
                         </div>
-                        <div class="col-6 col-md-2">
+                        <div class="col-6 col-md-3 col-lg-2">
                             <select name="unit" class="form-select">
                                 <option value="">Semua Unit</option>
                                 @foreach (['RA', 'SD', 'SMP', 'SMA'] as $unit)
@@ -53,7 +53,7 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-6 col-md-2">
+                        <div class="col-6 col-md-3 col-lg-2">
                             <select name="status" class="form-select">
                                 @foreach (['semua' => 'Semua Status', 'aktif' => 'Aktif', 'dibatalkan' => 'Dibatalkan'] as $value => $label)
                                     <option value="{{ $value }}" @selected(($filters['status'] ?? 'semua') === $value)>
@@ -61,7 +61,7 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-6 col-md-2">
+                        <div class="col-6 col-md-3 col-lg-2">
                             <select name="payment_status" class="form-select">
                                 @foreach (['semua' => 'Semua Pembayaran', 'unpaid' => 'Belum Lunas', 'paid' => 'Lunas', 'refunded' => 'Dikembalikan'] as $value => $label)
                                     <option value="{{ $value }}" @selected(($filters['payment_status'] ?? 'semua') === $value)>
@@ -69,7 +69,7 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-6 col-md-2">
+                        <div class="col-6 col-md-3 col-lg-2">
                             <select name="academic_year" class="form-select">
                                 <option value="">Semua Tahun Ajaran</option>
                                 @foreach ($academicYears as $year)
@@ -78,7 +78,7 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-12 col-md-2 d-flex flex-wrap gap-2">
+                        <div class="col-12 d-flex flex-wrap justify-content-end gap-2 mt-1">
                             <button type="submit" class="btn btn-primary btn-radius">Filter</button>
                             <a href="{{ route('spmb.index') }}" class="btn btn-secondary btn-radius">Reset</a>
                         </div>
