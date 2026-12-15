@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\SchoolYear;
 use App\Models\SpmbImport;
 use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -57,8 +59,19 @@ class SpmbTest extends TestCase
             });
         }
 
+        if (!Schema::hasTable('tahun_ajaran')) {
+            Schema::create('tahun_ajaran', function (Blueprint $table) {
+                $table->id();
+                $table->string('tahun_ajaran');
+                $table->integer('status')->default(0);
+                $table->timestamps();
+                $table->softDeletes();
+            });
+        }
+
         DB::table('spmb_imports')->delete();
         DB::table('siswa')->delete();
+        DB::table('tahun_ajaran')->delete();
     }
 
     private function kasir(): User
@@ -220,6 +233,7 @@ class SpmbTest extends TestCase
                 && ($query['unit'] ?? null) === 'SD'
                 && ($query['status'] ?? null) === 'aktif'
                 && ($query['payment_status'] ?? null) === 'unpaid'
+                && !array_key_exists('academic_year', $query)
                 && ($query['page'] ?? null) === '2'
                 && $request->hasHeader('Authorization', 'Bearer test-token')
                 && $request->hasHeader('Accept', 'application/json');
@@ -279,13 +293,13 @@ class SpmbTest extends TestCase
         $response->assertSeeInOrder(['value="2099/2100" selected', 'value="2026/2027"'], false);
     }
 
-    public function test_academic_year_filter_not_sent_when_absent(): void
+    public function test_academic_year_filter_not_sent_when_cleared_to_all(): void
     {
         Http::fake([
             'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([])),
         ]);
 
-        $response = $this->actingAs($this->kasir())->get('/dashboard/spmb');
+        $response = $this->actingAs($this->kasir())->get('/dashboard/spmb?academic_year=');
 
         $response->assertOk();
         $response->assertSee('Semua Tahun Ajaran');
@@ -295,6 +309,120 @@ class SpmbTest extends TestCase
 
             return !array_key_exists('academic_year', $query);
         });
+    }
+
+    public function test_index_applies_default_filters_on_first_visit(): void
+    {
+        SchoolYear::create(['tahun_ajaran' => '2026/2027', 'status' => 1]);
+        SchoolYear::create(['tahun_ajaran' => '2025/2026', 'status' => 0]);
+
+        Http::fake([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([], [
+                'academic_years' => ['2026/2027', '2025/2026'],
+            ])),
+        ]);
+
+        $response = $this->actingAs($this->kasir())->get('/dashboard/spmb?page=2');
+
+        $response->assertOk();
+        $response->assertSee('value="aktif" selected', false);
+        $response->assertSee('value="unpaid" selected', false);
+        $response->assertSee('value="2026/2027" selected', false);
+
+        Http::assertSent(function (ClientRequest $request) {
+            parse_str(parse_url($request->url(), PHP_URL_QUERY) ?? '', $query);
+
+            return ($query['status'] ?? null) === 'aktif'
+                && ($query['payment_status'] ?? null) === 'unpaid'
+                && ($query['academic_year'] ?? null) === '2026/2027'
+                && ($query['page'] ?? null) === '2';
+        });
+    }
+
+    public function test_explicit_empty_filters_disable_defaults(): void
+    {
+        SchoolYear::create(['tahun_ajaran' => '2026/2027', 'status' => 1]);
+
+        Http::fake([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([], [
+                'academic_years' => ['2026/2027'],
+            ])),
+        ]);
+
+        $response = $this->actingAs($this->kasir())
+            ->get('/dashboard/spmb?status=semua&payment_status=semua&academic_year=');
+
+        $response->assertOk();
+        $response->assertSee('value="semua" selected', false);
+        $response->assertDontSee('value="aktif" selected', false);
+        $response->assertDontSee('value="unpaid" selected', false);
+        $response->assertDontSee('value="2026/2027" selected', false);
+
+        Http::assertSent(function (ClientRequest $request) {
+            parse_str(parse_url($request->url(), PHP_URL_QUERY) ?? '', $query);
+
+            return ($query['status'] ?? null) === 'semua'
+                && ($query['payment_status'] ?? null) === 'semua'
+                && !array_key_exists('academic_year', $query);
+        });
+    }
+
+    public function test_explicit_filters_override_defaults(): void
+    {
+        SchoolYear::create(['tahun_ajaran' => '2026/2027', 'status' => 1]);
+
+        Http::fake([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([], [
+                'academic_years' => ['2026/2027', '2025/2026'],
+            ])),
+        ]);
+
+        $response = $this->actingAs($this->kasir())
+            ->get('/dashboard/spmb?status=aktif&payment_status=paid&academic_year=2025/2026');
+
+        $response->assertOk();
+        $response->assertSee('value="aktif" selected', false);
+        $response->assertSee('value="paid" selected', false);
+        $response->assertSee('value="2025/2026" selected', false);
+        $response->assertDontSee('value="unpaid" selected', false);
+
+        Http::assertSent(function (ClientRequest $request) {
+            parse_str(parse_url($request->url(), PHP_URL_QUERY) ?? '', $query);
+
+            return ($query['status'] ?? null) === 'aktif'
+                && ($query['payment_status'] ?? null) === 'paid'
+                && ($query['academic_year'] ?? null) === '2025/2026'
+                && !array_key_exists('search', $query)
+                && !array_key_exists('unit', $query);
+        });
+    }
+
+    public function test_default_academic_year_falls_back_to_calendar_without_active_school_year(): void
+    {
+        Carbon::setTestNow('2027-01-15');
+
+        try {
+            Http::fake([
+                'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([], [
+                    'academic_years' => [],
+                ])),
+            ]);
+
+            $response = $this->actingAs($this->kasir())->get('/dashboard/spmb');
+
+            $response->assertOk();
+            $response->assertSee('value="2026/2027" selected', false);
+
+            Http::assertSent(function (ClientRequest $request) {
+                parse_str(parse_url($request->url(), PHP_URL_QUERY) ?? '', $query);
+
+                return ($query['status'] ?? null) === 'aktif'
+                    && ($query['payment_status'] ?? null) === 'unpaid'
+                    && ($query['academic_year'] ?? null) === '2026/2027';
+            });
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     public function test_bayar_posts_mark_paid_payload_and_flashes_nomor_pendaftaran(): void
