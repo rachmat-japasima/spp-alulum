@@ -2,10 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Models\SpmbImport;
 use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class SpmbTest extends TestCase
@@ -19,6 +24,41 @@ class SpmbTest extends TestCase
             'spmb.base_url' => 'https://spmb.test',
             'spmb.token' => 'test-token',
         ]);
+
+        Artisan::call('migrate', ['--force' => true]);
+
+        if (!Schema::hasTable('siswa')) {
+            Schema::create('siswa', function (Blueprint $table) {
+                $table->id();
+                $table->string('nis')->nullable();
+                $table->string('nama')->nullable();
+                $table->string('tempat_lahir')->nullable();
+                $table->date('tgl_lahir')->nullable();
+                $table->text('alamat')->nullable();
+                $table->string('jenis_kelamin')->nullable();
+                $table->string('agama')->nullable();
+                $table->string('nama_ortu')->nullable();
+                $table->string('telp_ortu')->nullable();
+                $table->string('pekerjaan_ortu')->nullable();
+                $table->string('tingkat')->nullable();
+                $table->string('tahun_angkatan')->nullable();
+                $table->string('kelas', 10)->nullable()->default('0');
+                $table->string('grup')->nullable();
+                $table->integer('smasuk')->nullable();
+                $table->string('status')->nullable()->default('1');
+                $table->bigInteger('sisa_uang_pembangunan')->nullable()->default(0);
+                $table->integer('bulan_spp_terakhir_old')->nullable()->default(0);
+                $table->date('bulan_spp_terakhir')->nullable();
+                $table->string('asal_kelas')->nullable()->default('0');
+                $table->string('asal_sekolah')->nullable();
+                $table->date('tmt_masuk')->nullable();
+                $table->timestamps();
+                $table->softDeletes();
+            });
+        }
+
+        DB::table('spmb_imports')->delete();
+        DB::table('siswa')->delete();
     }
 
     private function kasir(): User
@@ -49,6 +89,45 @@ class SpmbTest extends TestCase
             'payment_status' => 'unpaid',
             'payment_amount' => 250000,
             'nomor_pendaftaran' => null,
+        ], $overrides);
+    }
+
+    private function detailApplicant(array $overrides = []): array
+    {
+        return array_merge([
+            'id' => 5,
+            'nama' => 'Aisyah',
+            'nisn' => '800001',
+            'nik' => '7100010000',
+            'tempat_lahir' => 'Bandung',
+            'tgl_lahir' => '2014-03-02',
+            'alamat' => 'Jl. Pesantren No. 1',
+            'gender' => 'Perempuan',
+            'agama' => 'Islam',
+            'nama_ayah' => 'Ahmad',
+            'nama_ibu' => 'Siti',
+            'no_wa' => '081234567890',
+            'pekerjaan_ayah' => 'Petani',
+            'pekerjaan_ibu' => 'Guru',
+            'tingkat' => 'SD',
+            'academic_year' => '2026/2027',
+            'asal_sekolah' => 'SD Negeri 1',
+            'is_pindahan' => false,
+            'status' => 'Aktif',
+            'is_cancelled' => false,
+            'payment_status' => 'paid',
+            'nomor_pendaftaran' => 'SPMB-SD-2026-0007',
+        ], $overrides);
+    }
+
+    private function validTarikPayload(array $overrides = []): array
+    {
+        return array_merge([
+            'nis' => '20260001',
+            'kelas' => '1',
+            'grup' => 'A',
+            'asal_kelas' => 'TK A',
+            'tmt_masuk' => '2026-07-01',
         ], $overrides);
     }
 
@@ -347,5 +426,255 @@ class SpmbTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('Tidak ada pendaftar SPMB yang ditemukan.');
+    }
+
+    public function test_preview_returns_mapped_applicant_fields_with_no_wa_as_telp_ortu(): void
+    {
+        Http::fake([
+            'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
+                'data' => $this->detailApplicant([
+                    'nama_ayah' => '  ',
+                    'nama_ibu' => ' Siti ',
+                    'no_wa' => '081299900011',
+                    'is_pindahan' => true,
+                ]),
+            ]),
+        ]);
+
+        $response = $this->actingAs($this->kasir())->get('/dashboard/spmb/5/preview');
+
+        $response->assertOk()->assertJson([
+            'nomor_pendaftaran' => 'SPMB-SD-2026-0007',
+            'nama' => 'Aisyah',
+            'tempat_lahir' => 'Bandung',
+            'tgl_lahir' => '2014-03-02',
+            'alamat' => 'Jl. Pesantren No. 1',
+            'jenis_kelamin' => 1,
+            'jenis_kelamin_label' => 'Perempuan',
+            'agama' => 0,
+            'nama_ortu' => 'Siti',
+            'telp_ortu' => '081299900011',
+            'pekerjaan_ortu' => 'Petani',
+            'tingkat' => '0',
+            'tingkat_label' => 'SD',
+            'tahun_angkatan' => '2026',
+            'asal_sekolah' => 'SD Negeri 1',
+            'smasuk' => 1,
+            'smasuk_label' => 'Pindahan',
+        ]);
+
+        Http::assertSent(function (ClientRequest $request) {
+            return $request->method() === 'GET'
+                && $request->url() === 'https://spmb.test/api/spmb/v1/applicants/5'
+                && $request->hasHeader('Authorization', 'Bearer test-token')
+                && $request->hasHeader('Accept', 'application/json');
+        });
+    }
+
+    public function test_preview_maps_gender_perempuan_to_one_and_laki_laki_to_zero(): void
+    {
+        Http::fake([
+            'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
+                'data' => $this->detailApplicant(['gender' => '  perempuan  ']),
+            ]),
+            'https://spmb.test/api/spmb/v1/applicants/6' => Http::response([
+                'data' => $this->detailApplicant(['id' => 6, 'gender' => 'Laki-laki']),
+            ]),
+        ]);
+
+        $this->actingAs($this->kasir())
+            ->get('/dashboard/spmb/5/preview')
+            ->assertOk()
+            ->assertJson(['jenis_kelamin' => 1, 'jenis_kelamin_label' => 'Perempuan']);
+
+        $this->actingAs($this->kasir())
+            ->get('/dashboard/spmb/6/preview')
+            ->assertOk()
+            ->assertJson(['jenis_kelamin' => 0, 'jenis_kelamin_label' => 'Laki-laki']);
+    }
+
+    public function test_preview_returns_json_error_on_api_failure(): void
+    {
+        Http::fake([
+            'https://spmb.test/api/spmb/v1/applicants/99' => Http::response([
+                'error' => [
+                    'code' => 'not_found',
+                    'message' => 'Pendaftar tidak ditemukan.',
+                ],
+            ], 404),
+        ]);
+
+        $response = $this->actingAs($this->kasir())->get('/dashboard/spmb/99/preview');
+
+        $response->assertStatus(404);
+        $response->assertJson(['message' => 'Pendaftar tidak ditemukan.']);
+    }
+
+    public function test_tarik_creates_siswa_and_spmb_import_with_mapped_values(): void
+    {
+        Http::fake([
+            'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
+                'data' => $this->detailApplicant(['is_pindahan' => true]),
+            ]),
+        ]);
+
+        $response = $this->actingAs($this->kasir())
+            ->from('/dashboard/spmb')
+            ->post('/dashboard/spmb/5/tarik', $this->validTarikPayload());
+
+        $response->assertRedirect('/dashboard/spmb');
+        $response->assertSessionHas('success', function ($message) {
+            return str_contains($message, '20260001') && str_contains($message, 'Aisyah');
+        });
+
+        $student = \App\Models\Student::query()->where('nis', '20260001')->firstOrFail();
+
+        $this->assertDatabaseHas('siswa', [
+            'id' => $student->id,
+            'nis' => '20260001',
+            'nama' => 'Aisyah',
+            'tempat_lahir' => 'Bandung',
+            'tgl_lahir' => '2014-03-02',
+            'alamat' => 'Jl. Pesantren No. 1',
+            'jenis_kelamin' => 1,
+            'agama' => 0,
+            'nama_ortu' => 'Ahmad',
+            'telp_ortu' => '081234567890',
+            'pekerjaan_ortu' => 'Petani',
+            'tingkat' => '0',
+            'tahun_angkatan' => '2026',
+            'kelas' => '1',
+            'grup' => 'A',
+            'asal_kelas' => 'TK A',
+            'asal_sekolah' => 'SD Negeri 1',
+            'smasuk' => 1,
+            'status' => 1,
+            'tmt_masuk' => '2026-07-01',
+            'bulan_spp_terakhir' => '2026-06-01',
+        ]);
+
+        $this->assertDatabaseHas('spmb_imports', [
+            'applicant_id' => 5,
+            'nomor_pendaftaran' => 'SPMB-SD-2026-0007',
+            'student_id' => $student->id,
+            'imported_by' => 1,
+        ]);
+
+        Http::assertSent(function (ClientRequest $request) {
+            return $request->method() === 'GET'
+                && $request->url() === 'https://spmb.test/api/spmb/v1/applicants/5';
+        });
+    }
+
+    public function test_tarik_twice_returns_already_imported_error_and_creates_only_one_student(): void
+    {
+        Http::fake([
+            'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
+                'data' => $this->detailApplicant(),
+            ]),
+        ]);
+
+        $this->actingAs($this->kasir())
+            ->from('/dashboard/spmb')
+            ->post('/dashboard/spmb/5/tarik', $this->validTarikPayload())
+            ->assertRedirect('/dashboard/spmb');
+
+        $second = $this->actingAs($this->kasir())
+            ->from('/dashboard/spmb')
+            ->post('/dashboard/spmb/5/tarik', $this->validTarikPayload(['nis' => '20260002']));
+
+        $second->assertRedirect('/dashboard/spmb');
+        $second->assertSessionHas('error', 'Pendaftar ini sudah ditarik ke data siswa.');
+        $this->assertDatabaseCount('siswa', 1);
+        $this->assertDatabaseCount('spmb_imports', 1);
+    }
+
+    public function test_tarik_rejects_unpaid_applicant(): void
+    {
+        Http::fake([
+            'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
+                'data' => $this->detailApplicant(['payment_status' => 'unpaid']),
+            ]),
+        ]);
+
+        $response = $this->actingAs($this->kasir())
+            ->from('/dashboard/spmb')
+            ->post('/dashboard/spmb/5/tarik', $this->validTarikPayload());
+
+        $response->assertRedirect('/dashboard/spmb');
+        $response->assertSessionHas('error', function ($message) {
+            return str_contains($message, 'sudah lunas');
+        });
+        $this->assertDatabaseCount('siswa', 0);
+        $this->assertDatabaseCount('spmb_imports', 0);
+    }
+
+    public function test_tarik_surfaces_api_error_as_flash(): void
+    {
+        Http::fake([
+            'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
+                'error' => [
+                    'code' => 'not_found',
+                    'message' => 'Pendaftar tidak ditemukan.',
+                ],
+            ], 404),
+        ]);
+
+        $response = $this->actingAs($this->kasir())
+            ->from('/dashboard/spmb')
+            ->post('/dashboard/spmb/5/tarik', $this->validTarikPayload());
+
+        $response->assertRedirect('/dashboard/spmb');
+        $response->assertSessionHas('error', fn ($message) => str_contains($message, 'Pendaftar tidak ditemukan.'));
+        $this->assertDatabaseCount('siswa', 0);
+        $this->assertDatabaseCount('spmb_imports', 0);
+    }
+
+    public function test_index_shows_tarik_data_for_paid_unimported_and_sudah_ditarik_for_imported(): void
+    {
+        SpmbImport::create([
+            'applicant_id' => 3,
+            'nomor_pendaftaran' => 'SPMB-SD-2026-0003',
+            'student_id' => 99,
+            'imported_by' => 1,
+        ]);
+
+        Http::fake([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([
+                $this->applicant(['id' => 1, 'nama' => 'Aisyah', 'payment_status' => 'unpaid']),
+                $this->applicant([
+                    'id' => 2,
+                    'nama' => 'Budi',
+                    'payment_status' => 'paid',
+                    'nomor_pendaftaran' => 'SPMB-SD-2026-0002',
+                ]),
+                $this->applicant([
+                    'id' => 3,
+                    'nama' => 'Citra',
+                    'payment_status' => 'paid',
+                    'nomor_pendaftaran' => 'SPMB-SD-2026-0003',
+                ]),
+                $this->applicant(['id' => 4, 'nama' => 'Dewi', 'payment_status' => 'refunded']),
+                $this->applicant([
+                    'id' => 5,
+                    'nama' => 'Eka',
+                    'payment_status' => 'paid',
+                    'is_cancelled' => true,
+                ]),
+            ])),
+        ]);
+
+        $response = $this->actingAs($this->kasir())->get('/dashboard/spmb');
+
+        $response->assertOk();
+        $response->assertSee('Tarik Data');
+        $response->assertSee('Sudah ditarik');
+        $response->assertSee('bayarModal1', false);
+        $response->assertDontSee('bayarModal2', false);
+        $response->assertSee(route('spmb.preview', 2), false);
+        $response->assertSee(route('spmb.tarik', 2), false);
+        $response->assertDontSee(route('spmb.tarik', 3), false);
+        $response->assertDontSee(route('spmb.tarik', 4), false);
+        $response->assertDontSee(route('spmb.tarik', 5), false);
     }
 }
