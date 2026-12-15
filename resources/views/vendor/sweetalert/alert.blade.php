@@ -1,21 +1,22 @@
 @if (Session::has('alert.config') || Session::has('alert.delete'))
-    @if (config('sweetalert.animation.enable'))
-        <link rel="stylesheet" href="{{ config('sweetalert.animatecss') }}">
+    @if (config('sweetalert.animation.enabled'))
+        <link rel="stylesheet" href="{{ config('sweetalert.animation.animatecss') }}">
     @endif
 
-    @if (config('sweetalert.theme') != 'default')
+    @if (! in_array(config('sweetalert.theme', 'default'), ['default', 'light', ''], true))
         <link href="https://cdn.jsdelivr.net/npm/@sweetalert2/theme-{{ config('sweetalert.theme') }}" rel="stylesheet">
     @endif
 
-    @if (config('sweetalert.alwaysLoadJS') === false && config('sweetalert.neverLoadJS') === false)
+    @if (config('sweetalert.always_load_js') === false && config('sweetalert.never_load_js') === false)
         <script src="{{ $cdn ?? asset('vendor/sweetalert/sweetalert.all.js') }}"></script>
     @endif
     <script>
         @if (Session::has('alert.delete'))
+            @php($deletePayload = json_decode(Session::pull('alert.delete'), true))
             document.addEventListener('click', function(event) {
                 if (event.target.matches('[data-confirm-delete]')) {
                     event.preventDefault();
-                    Swal.fire({!! Session::pull('alert.delete') !!}).then(function(result) {
+                    Swal.fire({!! json_encode($deletePayload['config'] ?? $deletePayload) !!}).then(function(result) {
                         if (result.isConfirmed) {
                             var form = document.createElement('form');
                             form.action = event.target.href;
@@ -33,7 +34,8 @@
         @endif
 
         @if (Session::has('alert.config'))
-            Swal.fire({!! Session::pull('alert.config') !!});
+            @php($alertPayload = json_decode(Session::pull('alert.config'), true))
+            Swal.fire({!! json_encode($alertPayload['config'] ?? $alertPayload) !!});
         @endif
     </script>
 @endif
