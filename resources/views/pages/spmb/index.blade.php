@@ -8,8 +8,8 @@
     <div class="content">
         <div class="row">
             <div class="col-12">
-                <h2 class="content-title">{{ __('Pendaftaran SPMB') }}</h2>
-                <h5 class="content-desc mb-4">{{ __('Kelola pendaftaran dan tandai pembayaran SPMB.') }}</h5>
+                <h2 class="content-title">{{ __('Sistem Penerimaan Murid Baru') }}</h2>
+                <h5 class="content-desc mb-4">{{ __('Kelola pendaftaran dan konfirmasi pembayaran SPMB.') }}</h5>
             </div>
 
             @if (session('success'))
@@ -40,28 +40,32 @@
                 <div class="statistics-card">
                     <form method="GET" action="{{ route('spmb.index') }}" class="row g-2 mb-4">
                         <div class="col-12 col-md-3">
-                            <input type="text" name="search" class="form-control" placeholder="Cari nama, NISN, NIK, no. pendaftaran..."
+                            <input type="text" name="search" class="form-control"
+                                placeholder="Cari nama, NISN, NIK, no. pendaftaran..."
                                 value="{{ $filters['search'] ?? '' }}">
                         </div>
                         <div class="col-6 col-md-2">
                             <select name="unit" class="form-select">
                                 <option value="">Semua Unit</option>
                                 @foreach (['RA', 'SD', 'SMP', 'SMA'] as $unit)
-                                    <option value="{{ $unit }}" @selected(($filters['unit'] ?? '') === $unit)>{{ $unit }}</option>
+                                    <option value="{{ $unit }}" @selected(($filters['unit'] ?? '') === $unit)>{{ $unit }}
+                                    </option>
                                 @endforeach
                             </select>
                         </div>
                         <div class="col-6 col-md-2">
                             <select name="status" class="form-select">
                                 @foreach (['semua' => 'Semua Status', 'aktif' => 'Aktif', 'dibatalkan' => 'Dibatalkan'] as $value => $label)
-                                    <option value="{{ $value }}" @selected(($filters['status'] ?? 'semua') === $value)>{{ $label }}</option>
+                                    <option value="{{ $value }}" @selected(($filters['status'] ?? 'semua') === $value)>
+                                        {{ $label }}</option>
                                 @endforeach
                             </select>
                         </div>
                         <div class="col-6 col-md-2">
                             <select name="payment_status" class="form-select">
                                 @foreach (['semua' => 'Semua Pembayaran', 'unpaid' => 'Belum Lunas', 'paid' => 'Lunas', 'refunded' => 'Dikembalikan'] as $value => $label)
-                                    <option value="{{ $value }}" @selected(($filters['payment_status'] ?? 'semua') === $value)>{{ $label }}</option>
+                                    <option value="{{ $value }}" @selected(($filters['payment_status'] ?? 'semua') === $value)>
+                                        {{ $label }}</option>
                                 @endforeach
                             </select>
                         </div>
@@ -72,9 +76,11 @@
                     </form>
 
                     @if ($error)
-                        <div class="alert alert-danger d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div
+                            class="alert alert-danger d-flex flex-wrap justify-content-between align-items-center gap-2">
                             <span>Gagal memuat data SPMB: {{ $error }}</span>
-                            <a href="{{ route('spmb.index', request()->query()) }}" class="btn btn-sm btn-outline-danger">Coba Lagi</a>
+                            <a href="{{ route('spmb.index', request()->query()) }}"
+                                class="btn btn-sm btn-outline-danger">Coba Lagi</a>
                         </div>
                     @elseif (empty($applicants))
                         <div class="alert alert-info mb-0">Tidak ada pendaftar SPMB yang ditemukan.</div>
@@ -114,15 +120,28 @@
                                             <td>{{ $item['nama'] ?? '-' }}</td>
                                             <td>{{ $item['nisn'] ?? '-' }}</td>
                                             <td>{{ $item['nik'] ?? '-' }}</td>
-                                            <td>{{ $item['tingkat'] ?? '-' }}</td>
+                                            <td>
+                                                @if ($item['tingkat'] == 'RA')
+                                                    <span class="badge bg-info">RA</span>
+                                                @elseif ($item['tingkat'] == 'SD')
+                                                    <span class="badge bg-danger">SD</span>
+                                                @elseif ($item['tingkat'] == 'SMP')
+                                                    <span class="badge bg-primary">SMP</span>
+                                                @elseif ($item['tingkat'] == 'SMA')
+                                                    <span class="badge bg-secondary">SMA</span>
+                                                @else
+                                                    -
+                                                @endif
+                                            </td>
                                             <td>{{ $item['academic_year'] ?? '-' }}</td>
                                             <td>
                                                 <span class="badge {{ $isCancelled ? 'bg-danger' : 'bg-info' }}">
-                                                    {{ $isCancelled ? 'Dibatalkan' : ($item['status'] ?? '-') }}
+                                                    {{ $isCancelled ? 'Dibatalkan' : $item['status'] ?? '-' }}
                                                 </span>
                                             </td>
                                             <td>
-                                                <span class="badge {{ $paymentBadge[0] }}">{{ $paymentBadge[1] }}</span>
+                                                <span
+                                                    class="badge {{ $paymentBadge[0] }}">{{ $paymentBadge[1] }}</span>
                                             </td>
                                             <td>{{ $item['nomor_pendaftaran'] ?? '-' }}</td>
                                             <td>
@@ -134,7 +153,8 @@
                                             </td>
                                             <td>
                                                 @if ($canPay)
-                                                    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal"
+                                                    <button type="button" class="btn btn-primary btn-sm"
+                                                        data-bs-toggle="modal"
                                                         data-bs-target="#bayarModal{{ $item['id'] }}">Bayar</button>
                                                 @else
                                                     -
@@ -149,7 +169,8 @@
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
                             <span class="text-muted small">
                                 @if (isset($meta['total']))
-                                    Menampilkan {{ $meta['from'] ?? 0 }}-{{ $meta['to'] ?? 0 }} dari {{ $meta['total'] }} data
+                                    Menampilkan {{ $meta['from'] ?? 0 }}-{{ $meta['to'] ?? 0 }} dari
+                                    {{ $meta['total'] }} data
                                 @endif
                             </span>
                             @if (!empty($meta['last_page']) && $meta['last_page'] > 1)
@@ -166,7 +187,8 @@
                                                 @if ($currentPage <= 1) tabindex="-1" aria-disabled="true" @endif>Sebelumnya</a>
                                         </li>
                                         <li class="page-item disabled">
-                                            <span class="page-link">Halaman {{ $currentPage }} dari {{ $lastPage }}</span>
+                                            <span class="page-link">Halaman {{ $currentPage }} dari
+                                                {{ $lastPage }}</span>
                                         </li>
                                         <li class="page-item {{ $currentPage >= $lastPage ? 'disabled' : '' }}">
                                             <a class="page-link"
@@ -194,23 +216,29 @@
                             <h5 class="modal-title" id="bayarModalLabel{{ $item['id'] }}">
                                 Bayar Pendaftaran - {{ $item['nama'] ?? '-' }}
                             </h5>
-                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal"
+                                aria-label="Tutup"></button>
                         </div>
                         <div class="modal-body">
                             <div class="mb-3">
-                                <label for="payment_method_{{ $item['id'] }}" class="form-label">Metode Pembayaran</label>
-                                <select name="payment_method" id="payment_method_{{ $item['id'] }}" class="form-select" required>
-                                    <option value="offline" @selected(old('payment_method', 'offline') === 'offline')>Offline (Tunai di kantor)</option>
+                                <label for="payment_method_{{ $item['id'] }}" class="form-label">Metode
+                                    Pembayaran</label>
+                                <select name="payment_method" id="payment_method_{{ $item['id'] }}"
+                                    class="form-select" required>
+                                    <option value="offline" @selected(old('payment_method', 'offline') === 'offline')>Offline (Tunai di kantor)
+                                    </option>
                                     <option value="online" @selected(old('payment_method') === 'online')>Online</option>
                                 </select>
                             </div>
                             <div class="mb-3">
                                 <label for="paid_at_{{ $item['id'] }}" class="form-label">Tanggal Pembayaran</label>
-                                <input type="date" name="paid_at" id="paid_at_{{ $item['id'] }}" class="form-control"
-                                    value="{{ old('paid_at', now()->format('Y-m-d')) }}">
+                                <input type="date" name="paid_at" id="paid_at_{{ $item['id'] }}"
+                                    class="form-control" value="{{ old('paid_at', now()->format('Y-m-d')) }}">
                             </div>
                             <div class="mb-3">
-                                <label for="payment_note_{{ $item['id'] }}" class="form-label">Catatan (opsional)</label>
+                                <label for="payment_note_{{ $item['id'] }}" class="form-label">Catatan
+                                    (opsional)
+                                </label>
                                 <textarea name="payment_note" id="payment_note_{{ $item['id'] }}" class="form-control" rows="3"
                                     maxlength="500">{{ old('payment_note') }}</textarea>
                             </div>
