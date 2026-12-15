@@ -4,11 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\SpmbApiException;
 use App\Models\SchoolYear;
+use App\Models\SpmbImport;
+use App\Models\Student;
 use App\Services\SpmbApiClient;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Throwable;
@@ -16,6 +21,8 @@ use Throwable;
 class SpmbController extends Controller
 {
     private const FILTERS = ['search', 'unit', 'status', 'payment_status', 'academic_year', 'page'];
+    private const ALREADY_IMPORTED = 'Pendaftar ini sudah ditarik ke data siswa.';
+    private const NOT_ELIGIBLE = 'Hanya pendaftar SPMB yang sudah lunas dan tidak dibatalkan yang dapat ditarik ke data siswa.';
 
     public function index(Request $request, SpmbApiClient $client): View
     {
@@ -33,14 +40,102 @@ class SpmbController extends Controller
             $error = $this->messageWithFields($e);
         }
 
+        $applicants = $payload['data'] ?? [];
+        $ids = array_values(array_filter(array_column($applicants, 'id'), fn ($id) => $id !== null));
+        $imported = $ids === []
+            ? collect()
+            : SpmbImport::whereIn('applicant_id', $ids)->pluck('student_id', 'applicant_id');
+
         return view('pages.spmb.index', [
-            'applicants' => $payload['data'] ?? [],
+            'applicants' => $applicants,
             'meta' => $payload['meta'] ?? [],
             'links' => $payload['links'] ?? [],
             'filters' => $filters,
             'academicYears' => $this->academicYears($filters['academic_year'] ?? null),
+            'imported' => $imported,
             'error' => $error,
         ]);
+    }
+
+    public function preview(int $id, SpmbApiClient $client): JsonResponse
+    {
+        try {
+            $payload = $client->detail($id);
+        } catch (SpmbApiException $e) {
+            $status = $e->apiStatus() >= 400 && $e->apiStatus() <= 599 ? $e->apiStatus() : 502;
+            $message = $this->messageWithFields($e);
+
+            return response()->json(['message' => $message, 'error' => $message], $status);
+        }
+
+        $applicant = is_array($payload['data'] ?? null) ? $payload['data'] : [];
+        $mapped = $this->mappedStudent($applicant);
+
+        return response()->json($this->previewData($mapped, $applicant));
+    }
+
+    public function tarik(Request $request, int $id, SpmbApiClient $client): RedirectResponse
+    {
+        $validated = $request->validate([
+            'nis' => ['required', 'string', 'max:25'],
+            'kelas' => ['required', Rule::in(['RA', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'])],
+            'grup' => ['required', 'string', 'max:255'],
+            'asal_kelas' => ['required', 'string', 'max:255'],
+            'tmt_masuk' => ['required', 'date'],
+        ]);
+
+        if (SpmbImport::where('applicant_id', $id)->exists()) {
+            return back()->withInput()->with('error', self::ALREADY_IMPORTED);
+        }
+
+        try {
+            $payload = $client->detail($id);
+        } catch (SpmbApiException $e) {
+            return back()->withInput()->with('error', $this->messageWithFields($e));
+        }
+
+        $applicant = is_array($payload['data'] ?? null) ? $payload['data'] : [];
+        $isCancelled = !empty($applicant['is_cancelled'])
+            || strcasecmp(trim((string) ($applicant['status'] ?? '')), 'Dibatalkan') === 0;
+
+        if (($applicant['payment_status'] ?? null) !== 'paid' || $isCancelled) {
+            return back()->withInput()->with('error', self::NOT_ELIGIBLE);
+        }
+
+        $data = array_merge($this->mappedStudent($applicant), [
+            'nis' => $validated['nis'],
+            'kelas' => $validated['kelas'],
+            'grup' => $validated['grup'],
+            'asal_kelas' => $validated['asal_kelas'],
+            'tmt_masuk' => $validated['tmt_masuk'],
+            'bulan_spp_terakhir' => date('Y-m-d', strtotime('-1 month', strtotime($validated['tmt_masuk']))),
+        ]);
+
+        try {
+            $student = DB::transaction(function () use ($data, $id, $applicant, $request) {
+                $student = Student::create($data);
+
+                SpmbImport::create([
+                    'applicant_id' => $id,
+                    'nomor_pendaftaran' => $applicant['nomor_pendaftaran'] ?? null,
+                    'student_id' => $student->id,
+                    'imported_by' => $request->user()?->id,
+                ]);
+
+                return $student;
+            });
+        } catch (QueryException $e) {
+            if (SpmbImport::where('applicant_id', $id)->exists()) {
+                return back()->withInput()->with('error', self::ALREADY_IMPORTED);
+            }
+
+            throw $e;
+        }
+
+        return back()->with(
+            'success',
+            "Data siswa berhasil ditarik dari SPMB. NIS {$student->nis} - Nama: {$student->nama}."
+        );
     }
 
     public function bayar(Request $request, int $id, SpmbApiClient $client): RedirectResponse
@@ -97,6 +192,77 @@ class SpmbController extends Controller
         }
 
         return $years;
+    }
+
+    private function mappedStudent(array $applicant): array
+    {
+        $gender = strcasecmp(trim((string) ($applicant['gender'] ?? '')), 'Perempuan') === 0 ? 1 : 0;
+        $tingkat = match (strtoupper(trim((string) ($applicant['tingkat'] ?? '')))) {
+            'RA' => 'RA',
+            'SD' => '0',
+            'SMP' => '1',
+            'SMA' => '2',
+            default => '0',
+        };
+        $tahunAngkatan = trim(explode('/', (string) ($applicant['academic_year'] ?? ''))[0]);
+        $namaOrtu = $this->firstNonEmpty([$applicant['nama_ayah'] ?? null, $applicant['nama_ibu'] ?? null], '-');
+        $pekerjaanOrtu = $this->firstNonEmpty([$applicant['pekerjaan_ayah'] ?? null, $applicant['pekerjaan_ibu'] ?? null], '-');
+        $tglLahir = $applicant['tgl_lahir'] ?? null;
+        $tglLahirTs = $tglLahir ? strtotime((string) $tglLahir) : false;
+        $tglLahir = $tglLahirTs ? date('Y-m-d', $tglLahirTs) : null;
+
+        return [
+            'nama' => trim((string) ($applicant['nama'] ?? '')),
+            'tempat_lahir' => trim((string) ($applicant['tempat_lahir'] ?? '')),
+            'tgl_lahir' => $tglLahir,
+            'alamat' => trim((string) ($applicant['alamat'] ?? '')),
+            'jenis_kelamin' => $gender,
+            'agama' => 0,
+            'nama_ortu' => $namaOrtu,
+            'telp_ortu' => trim((string) ($applicant['no_wa'] ?? '')),
+            'pekerjaan_ortu' => $pekerjaanOrtu,
+            'tingkat' => $tingkat,
+            'tahun_angkatan' => $tahunAngkatan,
+            'asal_sekolah' => trim((string) ($applicant['asal_sekolah'] ?? '')),
+            'smasuk' => !empty($applicant['is_pindahan']) ? 1 : 0,
+            'status' => 1,
+        ];
+    }
+
+    private function previewData(array $mapped, array $applicant): array
+    {
+        return [
+            'nomor_pendaftaran' => $applicant['nomor_pendaftaran'] ?? null,
+            'nama' => $mapped['nama'],
+            'tempat_lahir' => $mapped['tempat_lahir'],
+            'tgl_lahir' => $mapped['tgl_lahir'],
+            'alamat' => $mapped['alamat'],
+            'jenis_kelamin' => $mapped['jenis_kelamin'],
+            'jenis_kelamin_label' => $mapped['jenis_kelamin'] === 1 ? 'Perempuan' : 'Laki-laki',
+            'agama' => $mapped['agama'],
+            'agama_label' => 'Islam',
+            'nama_ortu' => $mapped['nama_ortu'],
+            'telp_ortu' => $mapped['telp_ortu'],
+            'pekerjaan_ortu' => $mapped['pekerjaan_ortu'],
+            'tingkat' => $mapped['tingkat'],
+            'tingkat_label' => ['RA' => 'RA', '0' => 'SD', '1' => 'SMP', '2' => 'SMA'][$mapped['tingkat']] ?? '-',
+            'tahun_angkatan' => $mapped['tahun_angkatan'],
+            'asal_sekolah' => $mapped['asal_sekolah'],
+            'smasuk' => $mapped['smasuk'],
+            'smasuk_label' => $mapped['smasuk'] === 1 ? 'Pindahan' : 'Reguler',
+        ];
+    }
+
+    private function firstNonEmpty(array $values, string $fallback): string
+    {
+        foreach ($values as $value) {
+            $trimmed = trim((string) $value);
+            if ($trimmed !== '') {
+                return $trimmed;
+            }
+        }
+
+        return $fallback;
     }
 
     private function messageWithFields(SpmbApiException $e): string

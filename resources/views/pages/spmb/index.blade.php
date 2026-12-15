@@ -115,6 +115,8 @@
                                             $paymentStatus = $item['payment_status'] ?? null;
                                             $isCancelled = !empty($item['is_cancelled']);
                                             $canPay = $paymentStatus === 'unpaid' && !$isCancelled;
+                                            $isImported = $imported->has($item['id']);
+                                            $canTarik = $paymentStatus === 'paid' && !$isCancelled && !$isImported;
                                             $paymentBadge = match ($paymentStatus) {
                                                 'paid' => ['bg-success', 'Lunas'],
                                                 'unpaid' => ['bg-warning text-dark', 'Belum Lunas'],
@@ -178,6 +180,15 @@
                                                     <button type="button" class="btn btn-primary btn-sm"
                                                         data-bs-toggle="modal"
                                                         data-bs-target="#bayarModal{{ $item['id'] }}">Bayar</button>
+                                                @elseif ($canTarik)
+                                                    <button type="button" class="btn btn-success btn-sm tarik-data-btn"
+                                                        data-bs-toggle="modal"
+                                                        data-bs-target="#tarikDataModal"
+                                                        data-preview-url="{{ route('spmb.preview', $item['id']) }}"
+                                                        data-tarik-url="{{ route('spmb.tarik', $item['id']) }}"
+                                                        data-nama="{{ $item['nama'] ?? '-' }}">Tarik Data</button>
+                                                @elseif ($paymentStatus === 'paid' && !$isCancelled && $isImported)
+                                                    <span class="badge bg-success">Sudah ditarik</span>
                                                 @else
                                                     -
                                                 @endif
@@ -274,4 +285,165 @@
             </div>
         @endif
     @endforeach
+
+    <div class="modal fade" id="tarikDataModal" tabindex="-1" aria-labelledby="tarikDataModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <form method="POST" id="tarikDataForm" class="modal-content">
+                @csrf
+                <div class="modal-header">
+                    <h5 class="modal-title" id="tarikDataModalLabel">Tarik Data SPMB</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="tarikDataLoading" class="text-muted">Memuat data pendaftar...</div>
+                    <div id="tarikDataError" class="alert alert-danger d-none"></div>
+                    <div id="tarikDataContent" class="d-none">
+                        <h6 class="mb-2">Data Pendaftar SPMB</h6>
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-6"><small class="text-muted">Nomor Pendaftaran</small><div id="previewNomorPendaftaran">-</div></div>
+                            <div class="col-md-6"><small class="text-muted">Nama</small><div id="previewNama">-</div></div>
+                            <div class="col-md-6"><small class="text-muted">Tempat, Tanggal Lahir</small><div id="previewTtl">-</div></div>
+                            <div class="col-md-6"><small class="text-muted">Jenis Kelamin</small><div id="previewJenisKelamin">-</div></div>
+                            <div class="col-md-6"><small class="text-muted">Agama</small><div id="previewAgama">-</div></div>
+                            <div class="col-md-6"><small class="text-muted">Alamat</small><div id="previewAlamat">-</div></div>
+                            <div class="col-md-6"><small class="text-muted">Nama Orang Tua</small><div id="previewNamaOrtu">-</div></div>
+                            <div class="col-md-6"><small class="text-muted">No. WhatsApp Orang Tua</small><div id="previewTelpOrtu">-</div></div>
+                            <div class="col-md-6"><small class="text-muted">Pekerjaan Orang Tua</small><div id="previewPekerjaanOrtu">-</div></div>
+                            <div class="col-md-6"><small class="text-muted">Tingkat</small><div id="previewTingkat">-</div></div>
+                            <div class="col-md-6"><small class="text-muted">Tahun Ajaran</small><div id="previewTahunAngkatan">-</div></div>
+                            <div class="col-md-6"><small class="text-muted">Asal Sekolah</small><div id="previewAsalSekolah">-</div></div>
+                            <div class="col-md-6"><small class="text-muted">Jenis Masuk</small><div id="previewSmasuk">-</div></div>
+                        </div>
+                        <h6 class="mb-2">Data Siswa</h6>
+                        <div class="row g-2">
+                            <div class="col-md-6 mb-2">
+                                <label for="tarik_nis" class="form-label">NIS</label>
+                                <input type="text" name="nis" id="tarik_nis" class="form-control" maxlength="25" required>
+                            </div>
+                            <div class="col-md-6 mb-2">
+                                <label for="tarik_kelas" class="form-label">Kelas</label>
+                                <select name="kelas" id="tarik_kelas" class="form-select" required>
+                                    <option value="">Pilih kelas</option>
+                                    @foreach (array_merge(['RA'], range(1, 12)) as $kelas)
+                                        <option value="{{ $kelas }}">{{ $kelas }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-md-6 mb-2">
+                                <label for="tarik_grup" class="form-label">Grup</label>
+                                <input type="text" name="grup" id="tarik_grup" class="form-control" maxlength="255" required>
+                            </div>
+                            <div class="col-md-6 mb-2">
+                                <label for="tarik_asal_kelas" class="form-label">Asal Kelas</label>
+                                <input type="text" name="asal_kelas" id="tarik_asal_kelas" class="form-control" maxlength="255" required>
+                            </div>
+                            <div class="col-md-6 mb-2">
+                                <label for="tarik_tmt_masuk" class="form-label">Tanggal Masuk</label>
+                                <input type="date" name="tmt_masuk" id="tarik_tmt_masuk" class="form-control"
+                                    value="{{ now()->format('Y-m-d') }}" required>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-success" id="tarikDataSubmit" disabled>Simpan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    @push('addon-scripts')
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                const modalEl = document.getElementById('tarikDataModal');
+                if (!modalEl) {
+                    return;
+                }
+
+                const form = document.getElementById('tarikDataForm');
+                const title = document.getElementById('tarikDataModalLabel');
+                const loading = document.getElementById('tarikDataLoading');
+                const errorBox = document.getElementById('tarikDataError');
+                const content = document.getElementById('tarikDataContent');
+                const submit = document.getElementById('tarikDataSubmit');
+                let requestSeq = 0;
+
+                const setText = function (id, value) {
+                    document.getElementById(id).textContent = (value === null || value === undefined || value === '')
+                        ? '-'
+                        : value;
+                };
+
+                const fillPreview = function (data) {
+                    setText('previewNomorPendaftaran', data.nomor_pendaftaran);
+                    setText('previewNama', data.nama);
+                    setText('previewTtl', [data.tempat_lahir, data.tgl_lahir].filter(Boolean).join(', '));
+                    setText('previewJenisKelamin', data.jenis_kelamin_label);
+                    setText('previewAgama', data.agama_label);
+                    setText('previewAlamat', data.alamat);
+                    setText('previewNamaOrtu', data.nama_ortu);
+                    setText('previewTelpOrtu', data.telp_ortu);
+                    setText('previewPekerjaanOrtu', data.pekerjaan_ortu);
+                    setText('previewTingkat', data.tingkat_label);
+                    setText('previewTahunAngkatan', data.tahun_angkatan);
+                    setText('previewAsalSekolah', data.asal_sekolah);
+                    setText('previewSmasuk', data.smasuk_label);
+                };
+
+                modalEl.addEventListener('show.bs.modal', function (event) {
+                    const button = event.relatedTarget;
+                    if (!button) {
+                        return;
+                    }
+
+                    const seq = ++requestSeq;
+                    form.reset();
+                    form.action = button.dataset.tarikUrl;
+                    title.textContent = 'Tarik Data - ' + (button.dataset.nama || '');
+                    loading.classList.remove('d-none');
+                    errorBox.classList.add('d-none');
+                    content.classList.add('d-none');
+                    submit.disabled = true;
+
+                    fetch(button.dataset.previewUrl, {
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest'
+                        }
+                    })
+                        .then(async function (response) {
+                            const data = await response.json().catch(function () {
+                                return {};
+                            });
+                            if (!response.ok) {
+                                throw new Error(data.message || data.error || 'Gagal memuat data SPMB.');
+                            }
+                            return data;
+                        })
+                        .then(function (data) {
+                            if (seq !== requestSeq) {
+                                return;
+                            }
+                            fillPreview(data);
+                            loading.classList.add('d-none');
+                            content.classList.remove('d-none');
+                            submit.disabled = false;
+                        })
+                        .catch(function (error) {
+                            if (seq !== requestSeq) {
+                                return;
+                            }
+                            loading.classList.add('d-none');
+                            errorBox.textContent = error.message || 'Gagal memuat data SPMB.';
+                            errorBox.classList.remove('d-none');
+                        });
+                });
+
+                modalEl.addEventListener('hidden.bs.modal', function () {
+                    requestSeq++;
+                });
+            });
+        </script>
+    @endpush
 </x-app-layout>

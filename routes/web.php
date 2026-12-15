@@ -103,6 +103,8 @@ Route::prefix('dashboard')
         // SPMB
         Route::get('/spmb', [SpmbController::class, 'index'])->name('spmb.index');
         Route::post('/spmb/{id}/bayar', [SpmbController::class, 'bayar'])->whereNumber('id')->name('spmb.bayar');
+        Route::get('/spmb/{id}/preview', [SpmbController::class, 'preview'])->whereNumber('id')->name('spmb.preview');
+        Route::post('/spmb/{id}/tarik', [SpmbController::class, 'tarik'])->whereNumber('id')->name('spmb.tarik');
 
         // broadcast
         Route::post('/broadcast/all', [BroadcastController::class, 'all'])->name('broadcast.all');
