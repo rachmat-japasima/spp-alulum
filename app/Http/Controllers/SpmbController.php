@@ -196,7 +196,7 @@ class SpmbController extends Controller
 
     private function mappedStudent(array $applicant): array
     {
-        $gender = strcasecmp(trim((string) ($applicant['jenis_kelamin'] ?? '')), 'Perempuan') === 0 ? 1 : 0;
+        $gender = strcasecmp(trim((string) ($applicant['gender'] ?? '')), 'Perempuan') === 0 ? 1 : 0;
         $tingkat = match (strtoupper(trim((string) ($applicant['tingkat'] ?? '')))) {
             'RA' => 'RA',
             'SD' => '0',

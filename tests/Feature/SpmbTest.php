@@ -102,7 +102,7 @@ class SpmbTest extends TestCase
             'tempat_lahir' => 'Bandung',
             'tgl_lahir' => '2014-03-02',
             'alamat' => 'Jl. Pesantren No. 1',
-            'jenis_kelamin' => 'Perempuan',
+            'gender' => 'Perempuan',
             'agama' => 'Islam',
             'nama_ayah' => 'Ahmad',
             'nama_ibu' => 'Siti',
@@ -437,6 +437,28 @@ class SpmbTest extends TestCase
                 && $request->hasHeader('Authorization', 'Bearer test-token')
                 && $request->hasHeader('Accept', 'application/json');
         });
+    }
+
+    public function test_preview_maps_gender_perempuan_to_one_and_laki_laki_to_zero(): void
+    {
+        Http::fake([
+            'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
+                'data' => $this->detailApplicant(['gender' => '  perempuan  ']),
+            ]),
+            'https://spmb.test/api/spmb/v1/applicants/6' => Http::response([
+                'data' => $this->detailApplicant(['id' => 6, 'gender' => 'Laki-laki']),
+            ]),
+        ]);
+
+        $this->actingAs($this->kasir())
+            ->get('/dashboard/spmb/5/preview')
+            ->assertOk()
+            ->assertJson(['jenis_kelamin' => 1, 'jenis_kelamin_label' => 'Perempuan']);
+
+        $this->actingAs($this->kasir())
+            ->get('/dashboard/spmb/6/preview')
+            ->assertOk()
+            ->assertJson(['jenis_kelamin' => 0, 'jenis_kelamin_label' => 'Laki-laki']);
     }
 
     public function test_preview_returns_json_error_on_api_failure(): void
