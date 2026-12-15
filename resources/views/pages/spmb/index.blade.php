@@ -100,13 +100,11 @@
                                     <tr>
                                         <th>No.</th>
                                         <th>Nama</th>
-                                        <th>NISN</th>
-                                        <th>NIK</th>
+                                        <th>NISN / NIK</th>
                                         <th>Tingkat</th>
                                         <th>Tahun Ajaran</th>
                                         <th>Status</th>
                                         <th>Pembayaran</th>
-                                        <th>Nomor Pendaftaran</th>
                                         <th>Nominal</th>
                                         <th>Aksi</th>
                                     </tr>
@@ -126,9 +124,25 @@
                                         @endphp
                                         <tr>
                                             <td>{{ ($meta['from'] ?? 1) + $loop->index }}</td>
-                                            <td>{{ $item['nama'] ?? '-' }}</td>
-                                            <td>{{ $item['nisn'] ?? '-' }}</td>
-                                            <td>{{ $item['nik'] ?? '-' }}</td>
+                                            <td>
+                                                {{ $item['nama'] ?? '-' }}
+                                                @if (!empty($item['nomor_pendaftaran']))
+                                                    <span class="badge bg-success text-xs">
+                                                        No.
+                                                        {{ $item['nomor_pendaftaran'] ?? '-' }}
+                                                    </span>
+                                                @endif
+
+                                            </td>
+                                            <td>
+                                                <span class="badge bg-white text-black">
+                                                    {{ $item['nisn'] ?? '-' }}
+                                                </span> /
+                                                <span class="badge bg-white text-black">
+                                                    {{ $item['nik'] ?? '-' }}
+                                                </span>
+                                            </td>
+
                                             <td>
                                                 @if ($item['tingkat'] == 'RA')
                                                     <span class="badge bg-info">RA</span>
@@ -152,7 +166,6 @@
                                                 <span
                                                     class="badge {{ $paymentBadge[0] }}">{{ $paymentBadge[1] }}</span>
                                             </td>
-                                            <td>{{ $item['nomor_pendaftaran'] ?? '-' }}</td>
                                             <td>
                                                 @if (isset($item['payment_amount']))
                                                     Rp {{ number_format((int) $item['payment_amount'], 0, ',', '.') }}
@@ -239,7 +252,8 @@
                                 </select>
                             </div>
                             <div class="mb-3">
-                                <label for="paid_at_{{ $item['id'] }}" class="form-label">Tanggal Pembayaran</label>
+                                <label for="paid_at_{{ $item['id'] }}" class="form-label">Tanggal
+                                    Pembayaran</label>
                                 <input type="date" name="paid_at" id="paid_at_{{ $item['id'] }}"
                                     class="form-control" value="{{ old('paid_at', now()->format('Y-m-d')) }}">
                             </div>
