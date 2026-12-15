@@ -20,7 +20,8 @@ use Throwable;
 
 class SpmbController extends Controller
 {
-    private const FILTERS = ['search', 'unit', 'status', 'payment_status', 'academic_year', 'page'];
+    private const FILTER_KEYS = ['search', 'unit', 'status', 'payment_status', 'academic_year'];
+    private const FILTERS = [...self::FILTER_KEYS, 'page'];
     private const ALREADY_IMPORTED = 'Pendaftar ini sudah ditarik ke data siswa.';
     private const NOT_ELIGIBLE = 'Hanya pendaftar SPMB yang sudah lunas dan tidak dibatalkan yang dapat ditarik ke data siswa.';
 
@@ -30,6 +31,12 @@ class SpmbController extends Controller
             $request->only(self::FILTERS),
             fn ($value) => $value !== null && $value !== ''
         );
+
+        if (!$request->hasAny(self::FILTER_KEYS)) {
+            $filters['status'] = 'aktif';
+            $filters['payment_status'] = 'unpaid';
+            $filters['academic_year'] = $this->activeAcademicYear();
+        }
 
         $error = null;
         $payload = ['data' => [], 'meta' => [], 'links' => []];
@@ -175,6 +182,29 @@ class SpmbController extends Controller
         }
 
         return back()->with('success', $message);
+    }
+
+    private function activeAcademicYear(): string
+    {
+        try {
+            $year = SchoolYear::query()
+                ->where('status', 1)
+                ->orderByDesc('tahun_ajaran')
+                ->value('tahun_ajaran');
+        } catch (Throwable) {
+            $year = null;
+        }
+
+        if (is_string($year) && $year !== '') {
+            return $year;
+        }
+
+        $now = now();
+        $year = (int) $now->format('Y');
+
+        return (int) $now->format('n') >= 7
+            ? "{$year}/".($year + 1)
+            : ($year - 1)."/{$year}";
     }
 
     private function academicYears(array $payload, ?string $selected): array

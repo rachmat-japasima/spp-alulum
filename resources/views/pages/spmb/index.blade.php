@@ -39,16 +39,27 @@
             <div class="col-12">
                 <div class="statistics-card">
                     <form method="GET" action="{{ route('spmb.index') }}" class="row g-2 align-items-end mb-4">
-                        <div class="col-12 col-lg-4">
-                            <input type="text" name="search" class="form-control"
-                                placeholder="Cari nama, NISN, NIK, no. pendaftaran..."
-                                value="{{ $filters['search'] ?? '' }}">
+                        <div class="col-12">
+                            <div class="row">
+
+                                <div class="col-12 col-lg-6">
+                                    <input type="text" name="search" class="form-control"
+                                        placeholder="Cari nama, NISN, NIK, no. pendaftaran..."
+                                        value="{{ $filters['search'] ?? '' }}">
+                                </div>
+                                <div class="col-12 col-lg-4 d-flex flex-wrap justify-content-start gap-2 mt-1">
+                                    <button type="submit" class="btn btn-primary btn-radius">Filter</button>
+                                    <a href="{{ route('spmb.index') }}" class="btn btn-secondary btn-radius">Reset</a>
+                                </div>
+                            </div>
+
                         </div>
                         <div class="col-6 col-md-3 col-lg-2">
                             <select name="unit" class="form-select">
                                 <option value="">Semua Unit</option>
                                 @foreach (['RA', 'SD', 'SMP', 'SMA'] as $unit)
-                                    <option value="{{ $unit }}" @selected(($filters['unit'] ?? '') === $unit)>{{ $unit }}
+                                    <option value="{{ $unit }}" @selected(($filters['unit'] ?? '') === $unit)>
+                                        {{ $unit }}
                                     </option>
                                 @endforeach
                             </select>
@@ -61,7 +72,7 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-6 col-md-3 col-lg-2">
+                        <div class="col-6 col-md-3 col-lg-3">
                             <select name="payment_status" class="form-select">
                                 @foreach (['semua' => 'Semua Pembayaran', 'unpaid' => 'Belum Lunas', 'paid' => 'Lunas', 'refunded' => 'Dikembalikan'] as $value => $label)
                                     <option value="{{ $value }}" @selected(($filters['payment_status'] ?? 'semua') === $value)>
@@ -69,7 +80,7 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-6 col-md-3 col-lg-2">
+                        <div class="col-6 col-md-3 col-lg-3">
                             <select name="academic_year" class="form-select">
                                 <option value="">Semua Tahun Ajaran</option>
                                 @foreach ($academicYears as $year)
@@ -77,10 +88,6 @@
                                         {{ $year }}</option>
                                 @endforeach
                             </select>
-                        </div>
-                        <div class="col-12 d-flex flex-wrap justify-content-end gap-2 mt-1">
-                            <button type="submit" class="btn btn-primary btn-radius">Filter</button>
-                            <a href="{{ route('spmb.index') }}" class="btn btn-secondary btn-radius">Reset</a>
                         </div>
                     </form>
 
@@ -182,8 +189,7 @@
                                                         data-bs-target="#bayarModal{{ $item['id'] }}">Bayar</button>
                                                 @elseif ($canTarik)
                                                     <button type="button" class="btn btn-success btn-sm tarik-data-btn"
-                                                        data-bs-toggle="modal"
-                                                        data-bs-target="#tarikDataModal"
+                                                        data-bs-toggle="modal" data-bs-target="#tarikDataModal"
                                                         data-preview-url="{{ route('spmb.preview', $item['id']) }}"
                                                         data-tarik-url="{{ route('spmb.tarik', $item['id']) }}"
                                                         data-nama="{{ $item['nama'] ?? '-' }}">Tarik Data</button>
@@ -287,10 +293,11 @@
         @endif
     @endforeach
 
-    <div class="modal fade" id="tarikDataModal" tabindex="-1" aria-labelledby="tarikDataModalLabel" aria-hidden="true">
+    <div class="modal fade" id="tarikDataModal" tabindex="-1" aria-labelledby="tarikDataModalLabel"
+        aria-hidden="true">
         <div class="modal-dialog modal-lg">
-            <form method="POST" id="tarikDataForm" class="modal-content"
-                data-confirm-action="tarik" data-confirm-nama="">
+            <form method="POST" id="tarikDataForm" class="modal-content" data-confirm-action="tarik"
+                data-confirm-nama="">
                 @csrf
                 <div class="modal-header">
                     <h5 class="modal-title" id="tarikDataModalLabel">Tarik Data SPMB</h5>
@@ -302,25 +309,52 @@
                     <div id="tarikDataContent" class="d-none">
                         <h6 class="mb-2">Data Pendaftar SPMB</h6>
                         <div class="row g-2 mb-3">
-                            <div class="col-md-6"><small class="text-muted">Nomor Pendaftaran</small><div id="previewNomorPendaftaran">-</div></div>
-                            <div class="col-md-6"><small class="text-muted">Nama</small><div id="previewNama">-</div></div>
-                            <div class="col-md-6"><small class="text-muted">Tempat, Tanggal Lahir</small><div id="previewTtl">-</div></div>
-                            <div class="col-md-6"><small class="text-muted">Jenis Kelamin</small><div id="previewJenisKelamin">-</div></div>
-                            <div class="col-md-6"><small class="text-muted">Agama</small><div id="previewAgama">-</div></div>
-                            <div class="col-md-6"><small class="text-muted">Alamat</small><div id="previewAlamat">-</div></div>
-                            <div class="col-md-6"><small class="text-muted">Nama Orang Tua</small><div id="previewNamaOrtu">-</div></div>
-                            <div class="col-md-6"><small class="text-muted">No. WhatsApp Orang Tua</small><div id="previewTelpOrtu">-</div></div>
-                            <div class="col-md-6"><small class="text-muted">Pekerjaan Orang Tua</small><div id="previewPekerjaanOrtu">-</div></div>
-                            <div class="col-md-6"><small class="text-muted">Tingkat</small><div id="previewTingkat">-</div></div>
-                            <div class="col-md-6"><small class="text-muted">Tahun Ajaran</small><div id="previewTahunAngkatan">-</div></div>
-                            <div class="col-md-6"><small class="text-muted">Asal Sekolah</small><div id="previewAsalSekolah">-</div></div>
-                            <div class="col-md-6"><small class="text-muted">Jenis Masuk</small><div id="previewSmasuk">-</div></div>
+                            <div class="col-md-6"><small class="text-muted">Nomor Pendaftaran</small>
+                                <div id="previewNomorPendaftaran">-</div>
+                            </div>
+                            <div class="col-md-6"><small class="text-muted">Nama</small>
+                                <div id="previewNama">-</div>
+                            </div>
+                            <div class="col-md-6"><small class="text-muted">Tempat, Tanggal Lahir</small>
+                                <div id="previewTtl">-</div>
+                            </div>
+                            <div class="col-md-6"><small class="text-muted">Jenis Kelamin</small>
+                                <div id="previewJenisKelamin">-</div>
+                            </div>
+                            <div class="col-md-6"><small class="text-muted">Agama</small>
+                                <div id="previewAgama">-</div>
+                            </div>
+                            <div class="col-md-6"><small class="text-muted">Alamat</small>
+                                <div id="previewAlamat">-</div>
+                            </div>
+                            <div class="col-md-6"><small class="text-muted">Nama Orang Tua</small>
+                                <div id="previewNamaOrtu">-</div>
+                            </div>
+                            <div class="col-md-6"><small class="text-muted">No. WhatsApp Orang Tua</small>
+                                <div id="previewTelpOrtu">-</div>
+                            </div>
+                            <div class="col-md-6"><small class="text-muted">Pekerjaan Orang Tua</small>
+                                <div id="previewPekerjaanOrtu">-</div>
+                            </div>
+                            <div class="col-md-6"><small class="text-muted">Tingkat</small>
+                                <div id="previewTingkat">-</div>
+                            </div>
+                            <div class="col-md-6"><small class="text-muted">Tahun Ajaran</small>
+                                <div id="previewTahunAngkatan">-</div>
+                            </div>
+                            <div class="col-md-6"><small class="text-muted">Asal Sekolah</small>
+                                <div id="previewAsalSekolah">-</div>
+                            </div>
+                            <div class="col-md-6"><small class="text-muted">Jenis Masuk</small>
+                                <div id="previewSmasuk">-</div>
+                            </div>
                         </div>
                         <h6 class="mb-2">Data Siswa</h6>
                         <div class="row g-2">
                             <div class="col-md-6 mb-2">
                                 <label for="tarik_nis" class="form-label">NIS</label>
-                                <input type="text" name="nis" id="tarik_nis" class="form-control" maxlength="25" required>
+                                <input type="text" name="nis" id="tarik_nis" class="form-control"
+                                    maxlength="25" required>
                             </div>
                             <div class="col-md-6 mb-2">
                                 <label for="tarik_kelas" class="form-label">Kelas</label>
@@ -333,11 +367,13 @@
                             </div>
                             <div class="col-md-6 mb-2">
                                 <label for="tarik_grup" class="form-label">Grup</label>
-                                <input type="text" name="grup" id="tarik_grup" class="form-control" maxlength="255" required>
+                                <input type="text" name="grup" id="tarik_grup" class="form-control"
+                                    maxlength="255" required>
                             </div>
                             <div class="col-md-6 mb-2">
                                 <label for="tarik_asal_kelas" class="form-label">Asal Kelas</label>
-                                <input type="text" name="asal_kelas" id="tarik_asal_kelas" class="form-control" maxlength="255" required>
+                                <input type="text" name="asal_kelas" id="tarik_asal_kelas" class="form-control"
+                                    maxlength="255" required>
                             </div>
                             <div class="col-md-6 mb-2">
                                 <label for="tarik_tmt_masuk" class="form-label">Tanggal Masuk</label>
@@ -355,7 +391,8 @@
         </div>
     </div>
 
-    <div class="modal fade" id="spmbConfirmModal" tabindex="-1" aria-labelledby="spmbConfirmModalLabel" aria-hidden="true">
+    <div class="modal fade" id="spmbConfirmModal" tabindex="-1" aria-labelledby="spmbConfirmModalLabel"
+        aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header">
@@ -375,7 +412,7 @@
 
     @push('addon-scripts')
         <script>
-            document.addEventListener('DOMContentLoaded', function () {
+            document.addEventListener('DOMContentLoaded', function() {
                 const confirmEl = document.getElementById('spmbConfirmModal');
                 if (confirmEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
                     const confirmModal = bootstrap.Modal.getInstance(confirmEl) || new bootstrap.Modal(confirmEl);
@@ -385,15 +422,17 @@
                     const confirmConfig = {
                         bayar: {
                             title: 'Konfirmasi Pembayaran',
-                            message: function (nama) {
-                                return 'Tandai pendaftar ' + nama + ' telah berhasil membayar? Status pembayaran akan diperbarui dan nomor pendaftaran diterbitkan.';
+                            message: function(nama) {
+                                return 'Tandai pendaftar ' + nama +
+                                    ' telah berhasil membayar? Status pembayaran akan diperbarui dan nomor pendaftaran diterbitkan.';
                             },
                             label: 'Ya, Tandai Lunas'
                         },
                         tarik: {
                             title: 'Konfirmasi Tarik Data',
-                            message: function (nama) {
-                                return 'Tarik data pendaftar ' + nama + ' dari SPMB menjadi data siswa SPP? Pastikan NIS, kelas, grup, asal kelas, dan tanggal masuk sudah benar.';
+                            message: function(nama) {
+                                return 'Tarik data pendaftar ' + nama +
+                                    ' dari SPMB menjadi data siswa SPP? Pastikan NIS, kelas, grup, asal kelas, dan tanggal masuk sudah benar.';
                             },
                             label: 'Ya, Tarik Data'
                         }
@@ -401,7 +440,7 @@
                     let pendingForm = null;
                     let submitting = false;
 
-                    document.addEventListener('submit', function (event) {
+                    document.addEventListener('submit', function(event) {
                         const form = event.target;
                         if (!form || !form.dataset || !form.dataset.confirmAction) {
                             return;
@@ -426,7 +465,7 @@
                         confirmModal.show();
                     });
 
-                    confirmButton.addEventListener('click', function () {
+                    confirmButton.addEventListener('click', function() {
                         if (submitting || !pendingForm) {
                             return;
                         }
@@ -439,7 +478,7 @@
                         form.submit();
                     });
 
-                    confirmEl.addEventListener('hidden.bs.modal', function () {
+                    confirmEl.addEventListener('hidden.bs.modal', function() {
                         if (pendingForm) {
                             delete pendingForm.dataset.confirmSubmitting;
                         }
@@ -462,13 +501,14 @@
                 const submit = document.getElementById('tarikDataSubmit');
                 let requestSeq = 0;
 
-                const setText = function (id, value) {
-                    document.getElementById(id).textContent = (value === null || value === undefined || value === '')
-                        ? '-'
-                        : value;
+                const setText = function(id, value) {
+                    document.getElementById(id).textContent = (value === null || value === undefined || value ===
+                            '') ?
+                        '-' :
+                        value;
                 };
 
-                const fillPreview = function (data) {
+                const fillPreview = function(data) {
                     setText('previewNomorPendaftaran', data.nomor_pendaftaran);
                     setText('previewNama', data.nama);
                     setText('previewTtl', [data.tempat_lahir, data.tgl_lahir].filter(Boolean).join(', '));
@@ -484,7 +524,7 @@
                     setText('previewSmasuk', data.smasuk_label);
                 };
 
-                modalEl.addEventListener('show.bs.modal', function (event) {
+                modalEl.addEventListener('show.bs.modal', function(event) {
                     const button = event.relatedTarget;
                     if (!button) {
                         return;
@@ -501,21 +541,22 @@
                     submit.disabled = true;
 
                     fetch(button.dataset.previewUrl, {
-                        headers: {
-                            'Accept': 'application/json',
-                            'X-Requested-With': 'XMLHttpRequest'
-                        }
-                    })
-                        .then(async function (response) {
-                            const data = await response.json().catch(function () {
+                            headers: {
+                                'Accept': 'application/json',
+                                'X-Requested-With': 'XMLHttpRequest'
+                            }
+                        })
+                        .then(async function(response) {
+                            const data = await response.json().catch(function() {
                                 return {};
                             });
                             if (!response.ok) {
-                                throw new Error(data.message || data.error || 'Gagal memuat data SPMB.');
+                                throw new Error(data.message || data.error ||
+                                    'Gagal memuat data SPMB.');
                             }
                             return data;
                         })
-                        .then(function (data) {
+                        .then(function(data) {
                             if (seq !== requestSeq) {
                                 return;
                             }
@@ -524,7 +565,7 @@
                             content.classList.remove('d-none');
                             submit.disabled = false;
                         })
-                        .catch(function (error) {
+                        .catch(function(error) {
                             if (seq !== requestSeq) {
                                 return;
                             }
@@ -534,7 +575,7 @@
                         });
                 });
 
-                modalEl.addEventListener('hidden.bs.modal', function () {
+                modalEl.addEventListener('hidden.bs.modal', function() {
                     requestSeq++;
                 });
             });
