@@ -39,7 +39,7 @@
             <div class="col-12">
                 <div class="statistics-card">
                     <form method="GET" action="{{ route('spmb.index') }}" class="row g-2 mb-4">
-                        <div class="col-12 col-md-3">
+                        <div class="col-12 col-md-2">
                             <input type="text" name="search" class="form-control"
                                 placeholder="Cari nama, NISN, NIK, no. pendaftaran..."
                                 value="{{ $filters['search'] ?? '' }}">
@@ -69,7 +69,16 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-6 col-md-3 d-flex gap-2">
+                        <div class="col-6 col-md-2">
+                            <select name="academic_year" class="form-select">
+                                <option value="">Semua Tahun Ajaran</option>
+                                @foreach ($academicYears as $year)
+                                    <option value="{{ $year }}" @selected(($filters['academic_year'] ?? '') === $year)>
+                                        {{ $year }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-12 col-md-2 d-flex flex-wrap gap-2">
                             <button type="submit" class="btn btn-primary btn-radius">Filter</button>
                             <a href="{{ route('spmb.index') }}" class="btn btn-secondary btn-radius">Reset</a>
                         </div>
