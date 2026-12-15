@@ -630,6 +630,33 @@ class SpmbTest extends TestCase
         $this->assertDatabaseCount('spmb_imports', 0);
     }
 
+    public function test_index_renders_confirmation_modal_and_confirm_attributes(): void
+    {
+        Http::fake([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([
+                $this->applicant(['id' => 1, 'nama' => 'Aisyah', 'payment_status' => 'unpaid']),
+                $this->applicant([
+                    'id' => 2,
+                    'nama' => 'Budi',
+                    'payment_status' => 'paid',
+                    'nomor_pendaftaran' => 'SPMB-SD-2026-0002',
+                ]),
+            ])),
+        ]);
+
+        $response = $this->actingAs($this->kasir())->get('/dashboard/spmb');
+
+        $response->assertOk();
+        $response->assertSee('spmbConfirmModal', false);
+        $response->assertSee('data-confirm-action="bayar"', false);
+        $response->assertSee('data-confirm-action="tarik"', false);
+        $response->assertSee('data-confirm-nama="Aisyah"', false);
+        $response->assertSee('Konfirmasi Pembayaran');
+        $response->assertSee('Konfirmasi Tarik Data');
+        $response->assertSee('Ya, Tandai Lunas');
+        $response->assertSee('Ya, Tarik Data');
+    }
+
     public function test_index_shows_tarik_data_for_paid_unimported_and_sudah_ditarik_for_imported(): void
     {
         SpmbImport::create([
