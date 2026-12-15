@@ -168,6 +168,38 @@ class SpmbTest extends TestCase
         });
     }
 
+    public function test_academic_year_options_come_from_api_meta(): void
+    {
+        Http::fake([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([], [
+                'academic_years' => ['2030/2031', '2026/2027'],
+            ])),
+        ]);
+
+        $response = $this->actingAs($this->kasir())
+            ->get('/dashboard/spmb?academic_year=2030/2031');
+
+        $response->assertOk();
+        $response->assertSee('value="2030/2031" selected', false);
+        $response->assertSee('value="2026/2027"', false);
+    }
+
+    public function test_selected_academic_year_not_in_api_meta_is_prepended(): void
+    {
+        Http::fake([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([], [
+                'academic_years' => ['2026/2027'],
+            ])),
+        ]);
+
+        $response = $this->actingAs($this->kasir())
+            ->get('/dashboard/spmb?academic_year=2099/2100');
+
+        $response->assertOk();
+        $response->assertSee('value="2099/2100" selected', false);
+        $response->assertSeeInOrder(['value="2099/2100" selected', 'value="2026/2027"'], false);
+    }
+
     public function test_academic_year_filter_not_sent_when_absent(): void
     {
         Http::fake([

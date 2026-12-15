@@ -38,7 +38,7 @@ class SpmbController extends Controller
             'meta' => $payload['meta'] ?? [],
             'links' => $payload['links'] ?? [],
             'filters' => $filters,
-            'academicYears' => $this->academicYears($filters['academic_year'] ?? null),
+            'academicYears' => $this->academicYears($payload, $filters['academic_year'] ?? null),
             'error' => $error,
         ]);
     }
@@ -82,14 +82,23 @@ class SpmbController extends Controller
         return back()->with('success', $message);
     }
 
-    private function academicYears(?string $selected): array
+    private function academicYears(array $payload, ?string $selected): array
     {
-        try {
-            $years = Schema::hasTable('tahun_ajaran')
-                ? SchoolYear::query()->orderByDesc('tahun_ajaran')->pluck('tahun_ajaran')->unique()->values()->all()
-                : [];
-        } catch (Throwable) {
-            $years = [];
+        $metaYears = $payload['meta']['academic_years'] ?? null;
+
+        if (is_array($metaYears)) {
+            $years = array_values(array_unique(array_filter(
+                $metaYears,
+                fn ($year) => is_string($year) && $year !== ''
+            )));
+        } else {
+            try {
+                $years = Schema::hasTable('tahun_ajaran')
+                    ? SchoolYear::query()->orderByDesc('tahun_ajaran')->pluck('tahun_ajaran')->unique()->values()->all()
+                    : [];
+            } catch (Throwable) {
+                $years = [];
+            }
         }
 
         if ($selected !== null && $selected !== '' && !in_array($selected, $years, true)) {
