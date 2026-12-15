@@ -3,16 +3,19 @@
 namespace App\Http\Controllers;
 
 use App\Exceptions\SpmbApiException;
+use App\Models\SchoolYear;
 use App\Services\SpmbApiClient;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
+use Throwable;
 
 class SpmbController extends Controller
 {
-    private const FILTERS = ['search', 'unit', 'status', 'payment_status', 'page'];
+    private const FILTERS = ['search', 'unit', 'status', 'payment_status', 'academic_year', 'page'];
 
     public function index(Request $request, SpmbApiClient $client): View
     {
@@ -35,6 +38,7 @@ class SpmbController extends Controller
             'meta' => $payload['meta'] ?? [],
             'links' => $payload['links'] ?? [],
             'filters' => $filters,
+            'academicYears' => $this->academicYears($filters['academic_year'] ?? null),
             'error' => $error,
         ]);
     }
@@ -76,6 +80,23 @@ class SpmbController extends Controller
         }
 
         return back()->with('success', $message);
+    }
+
+    private function academicYears(?string $selected): array
+    {
+        try {
+            $years = Schema::hasTable('tahun_ajaran')
+                ? SchoolYear::query()->orderByDesc('tahun_ajaran')->pluck('tahun_ajaran')->unique()->values()->all()
+                : [];
+        } catch (Throwable) {
+            $years = [];
+        }
+
+        if ($selected !== null && $selected !== '' && !in_array($selected, $years, true)) {
+            array_unshift($years, $selected);
+        }
+
+        return $years;
     }
 
     private function messageWithFields(SpmbApiException $e): string

@@ -1,9 +1,6 @@
 <aside class="sidebar">
     <a href="#" class="sidebar-logo">
-        <div class="d-flex justify-content-start align-items-center">
-            <img src="{{ url('/assets/img/global/logo.png') }}" alt="Logo" width="50" height="50">
-            <span>SPP Al Ulum <br> Terpadu</span>
-        </div>
+        <img src="{{ url('/assets/img/global/logo.png') }}" alt="Logo" height="60">
 
         <button id="toggle-navbar" onclick="toggleNavbar()">
             <img src="{{ url('/assets/img/global/navbar-times.svg') }}" alt="">
@@ -41,8 +38,7 @@
         <span>{{ Auth::user()->roles == 'User' ? 'Transaksi Siswa' : 'Pembayaran' }}</span>
     </a>
 
-    <a href="{{ route('spmb.index') }}"
-        class="sidebar-item {{ request()->is('dashboard/spmb*') ? 'active' : '' }}"
+    <a href="{{ route('spmb.index') }}" class="sidebar-item {{ request()->is('dashboard/spmb*') ? 'active' : '' }}"
         onclick="toggleActive(this)">
         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
             stroke="#ABB3C4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"

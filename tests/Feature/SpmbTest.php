@@ -99,7 +99,7 @@ class SpmbTest extends TestCase
         $response = $this->actingAs($this->kasir())->get('/dashboard/spmb');
 
         $response->assertOk();
-        $response->assertSee('Pendaftaran SPMB');
+        $response->assertSee('Sistem Penerimaan Murid Baru');
         $response->assertSee('Aisyah');
         $response->assertSee('Budi');
         $response->assertSee('Citra');
@@ -147,6 +147,45 @@ class SpmbTest extends TestCase
         });
     }
 
+    public function test_academic_year_filter_is_forwarded_and_selected(): void
+    {
+        Http::fake([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([])),
+        ]);
+
+        $response = $this->actingAs($this->kasir())
+            ->get('/dashboard/spmb?academic_year=2026/2027');
+
+        $response->assertOk();
+        $response->assertSee('name="academic_year"', false);
+        $response->assertSee('Semua Tahun Ajaran');
+        $response->assertSee('value="2026/2027" selected', false);
+
+        Http::assertSent(function (ClientRequest $request) {
+            parse_str(parse_url($request->url(), PHP_URL_QUERY) ?? '', $query);
+
+            return ($query['academic_year'] ?? null) === '2026/2027';
+        });
+    }
+
+    public function test_academic_year_filter_not_sent_when_absent(): void
+    {
+        Http::fake([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([])),
+        ]);
+
+        $response = $this->actingAs($this->kasir())->get('/dashboard/spmb');
+
+        $response->assertOk();
+        $response->assertSee('Semua Tahun Ajaran');
+
+        Http::assertSent(function (ClientRequest $request) {
+            parse_str(parse_url($request->url(), PHP_URL_QUERY) ?? '', $query);
+
+            return !array_key_exists('academic_year', $query);
+        });
+    }
+
     public function test_bayar_posts_mark_paid_payload_and_flashes_nomor_pendaftaran(): void
     {
         Http::fake([
@@ -169,7 +208,7 @@ class SpmbTest extends TestCase
             ]);
 
         $response->assertRedirect('/dashboard/spmb?status=aktif');
-        $response->assertSessionHas('success', fn ($message) => str_contains($message, 'SPMB-SD-2026-0009'));
+        $response->assertSessionHas('success', fn($message) => str_contains($message, 'SPMB-SD-2026-0009'));
 
         Http::assertSent(function (ClientRequest $request) {
             return $request->method() === 'POST'
@@ -202,7 +241,7 @@ class SpmbTest extends TestCase
             ]);
 
         $response->assertRedirect('/dashboard/spmb');
-        $response->assertSessionHas('error', fn ($message) => str_contains($message, 'Pendaftaran sudah dibatalkan.'));
+        $response->assertSessionHas('error', fn($message) => str_contains($message, 'Pendaftaran sudah dibatalkan.'));
         $response->assertSessionMissing('success');
     }
 
