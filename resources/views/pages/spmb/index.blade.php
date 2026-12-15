@@ -196,8 +196,7 @@
                                                 @if ($currentPage <= 1) tabindex="-1" aria-disabled="true" @endif>Sebelumnya</a>
                                         </li>
                                         <li class="page-item disabled">
-                                            <span class="page-link">Halaman {{ $currentPage }} dari
-                                                {{ $lastPage }}</span>
+                                            <span class="page-link">Halaman {{ $currentPage }} dari {{ $lastPage }}</span>
                                         </li>
                                         <li class="page-item {{ $currentPage >= $lastPage ? 'disabled' : '' }}">
                                             <a class="page-link"
