@@ -242,7 +242,8 @@
             <div class="modal fade" id="bayarModal{{ $item['id'] }}" tabindex="-1"
                 aria-labelledby="bayarModalLabel{{ $item['id'] }}" aria-hidden="true">
                 <div class="modal-dialog">
-                    <form method="POST" action="{{ route('spmb.bayar', $item['id']) }}" class="modal-content">
+                    <form method="POST" action="{{ route('spmb.bayar', $item['id']) }}" class="modal-content"
+                        data-confirm-action="bayar" data-confirm-nama="{{ $item['nama'] ?? '-' }}">
                         @csrf
                         <div class="modal-header">
                             <h5 class="modal-title" id="bayarModalLabel{{ $item['id'] }}">
@@ -288,7 +289,8 @@
 
     <div class="modal fade" id="tarikDataModal" tabindex="-1" aria-labelledby="tarikDataModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-lg">
-            <form method="POST" id="tarikDataForm" class="modal-content">
+            <form method="POST" id="tarikDataForm" class="modal-content"
+                data-confirm-action="tarik" data-confirm-nama="">
                 @csrf
                 <div class="modal-header">
                     <h5 class="modal-title" id="tarikDataModalLabel">Tarik Data SPMB</h5>
@@ -353,9 +355,100 @@
         </div>
     </div>
 
+    <div class="modal fade" id="spmbConfirmModal" tabindex="-1" aria-labelledby="spmbConfirmModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="spmbConfirmModalLabel">Konfirmasi</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-0" id="spmbConfirmMessage"></p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="button" class="btn btn-primary" id="spmbConfirmSubmit">Ya, Lanjutkan</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     @push('addon-scripts')
         <script>
             document.addEventListener('DOMContentLoaded', function () {
+                const confirmEl = document.getElementById('spmbConfirmModal');
+                if (confirmEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+                    const confirmModal = bootstrap.Modal.getInstance(confirmEl) || new bootstrap.Modal(confirmEl);
+                    const confirmTitle = document.getElementById('spmbConfirmModalLabel');
+                    const confirmMessage = document.getElementById('spmbConfirmMessage');
+                    const confirmButton = document.getElementById('spmbConfirmSubmit');
+                    const confirmConfig = {
+                        bayar: {
+                            title: 'Konfirmasi Pembayaran',
+                            message: function (nama) {
+                                return 'Tandai pendaftar ' + nama + ' telah berhasil membayar? Status pembayaran akan diperbarui dan nomor pendaftaran diterbitkan.';
+                            },
+                            label: 'Ya, Tandai Lunas'
+                        },
+                        tarik: {
+                            title: 'Konfirmasi Tarik Data',
+                            message: function (nama) {
+                                return 'Tarik data pendaftar ' + nama + ' dari SPMB menjadi data siswa SPP? Pastikan NIS, kelas, grup, asal kelas, dan tanggal masuk sudah benar.';
+                            },
+                            label: 'Ya, Tarik Data'
+                        }
+                    };
+                    let pendingForm = null;
+                    let submitting = false;
+
+                    document.addEventListener('submit', function (event) {
+                        const form = event.target;
+                        if (!form || !form.dataset || !form.dataset.confirmAction) {
+                            return;
+                        }
+                        if (form.dataset.confirmSubmitting === '1') {
+                            return;
+                        }
+                        const config = confirmConfig[form.dataset.confirmAction];
+                        if (!config) {
+                            return;
+                        }
+                        if (typeof form.checkValidity === 'function' && !form.checkValidity()) {
+                            return;
+                        }
+                        event.preventDefault();
+                        pendingForm = form;
+                        confirmTitle.textContent = config.title;
+                        confirmMessage.textContent = config.message(form.dataset.confirmNama || '-');
+                        confirmButton.textContent = config.label;
+                        confirmButton.disabled = false;
+                        submitting = false;
+                        confirmModal.show();
+                    });
+
+                    confirmButton.addEventListener('click', function () {
+                        if (submitting || !pendingForm) {
+                            return;
+                        }
+                        submitting = true;
+                        confirmButton.disabled = true;
+                        const form = pendingForm;
+                        pendingForm = null;
+                        form.dataset.confirmSubmitting = '1';
+                        confirmModal.hide();
+                        form.submit();
+                    });
+
+                    confirmEl.addEventListener('hidden.bs.modal', function () {
+                        if (pendingForm) {
+                            delete pendingForm.dataset.confirmSubmitting;
+                        }
+                        pendingForm = null;
+                        submitting = false;
+                        confirmButton.disabled = false;
+                    });
+                }
+
                 const modalEl = document.getElementById('tarikDataModal');
                 if (!modalEl) {
                     return;
@@ -400,6 +493,7 @@
                     const seq = ++requestSeq;
                     form.reset();
                     form.action = button.dataset.tarikUrl;
+                    form.dataset.confirmNama = button.dataset.nama || '';
                     title.textContent = 'Tarik Data - ' + (button.dataset.nama || '');
                     loading.classList.remove('d-none');
                     errorBox.classList.add('d-none');
