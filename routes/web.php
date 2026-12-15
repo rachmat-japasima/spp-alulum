@@ -12,6 +12,7 @@ use App\Http\Controllers\SchoolYearController;
 use App\Http\Controllers\TransactionController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SettingController;
+use App\Http\Controllers\SpmbController;
 
 /*
 |--------------------------------------------------------------------------
@@ -98,6 +99,10 @@ Route::prefix('dashboard')
         Route::post('/report/print/arrears', [ReportController::class, 'arrearsPrint'])->name('reports.printArrears');
         Route::post('/report/print/resume', [ReportController::class, 'resumePrint'])->name('reports.printResume');
         Route::post('/report/print/discount', [ReportController::class, 'resumeDiscount'])->name('reports.printDiscount');
+
+        // SPMB
+        Route::get('/spmb', [SpmbController::class, 'index'])->name('spmb.index');
+        Route::post('/spmb/{id}/bayar', [SpmbController::class, 'bayar'])->whereNumber('id')->name('spmb.bayar');
 
         // broadcast
         Route::post('/broadcast/all', [BroadcastController::class, 'all'])->name('broadcast.all');
