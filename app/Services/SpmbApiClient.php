@@ -19,6 +19,13 @@ class SpmbApiClient
         return $this->handle($response);
     }
 
+    public function detail(int $id): array
+    {
+        $response = $this->send(fn (PendingRequest $client) => $client->get("/applicants/{$id}"));
+
+        return $this->handle($response);
+    }
+
     public function markPaid(int $id, array $payload): array
     {
         // ponytail: no retry on POST, mark-paid is a write; repeat calls are idempotent via changed:false
