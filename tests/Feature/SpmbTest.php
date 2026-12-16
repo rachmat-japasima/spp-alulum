@@ -776,10 +776,8 @@ class SpmbTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('spmbConfirmModal', false);
-        $response->assertSee('data-confirm-action="bayar"', false);
         $response->assertSee('data-confirm-action="tarik"', false);
-        $response->assertSee('data-confirm-nama="Aisyah"', false);
-        $response->assertSee('Konfirmasi Pembayaran');
+        $response->assertDontSee('data-confirm-action="bayar"', false);
         $response->assertSee('Konfirmasi Tarik Data');
         $response->assertSee('Ya, Tandai Lunas');
         $response->assertSee('Ya, Tarik Data');

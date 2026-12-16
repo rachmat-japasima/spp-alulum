@@ -248,8 +248,7 @@
             <div class="modal fade" id="bayarModal{{ $item['id'] }}" tabindex="-1"
                 aria-labelledby="bayarModalLabel{{ $item['id'] }}" aria-hidden="true">
                 <div class="modal-dialog">
-                    <form method="POST" action="{{ route('spmb.bayar', $item['id']) }}" class="modal-content"
-                        data-confirm-action="bayar" data-confirm-nama="{{ $item['nama'] ?? '-' }}">
+                    <form method="POST" action="{{ route('spmb.bayar', $item['id']) }}" class="modal-content">
                         @csrf
                         <div class="modal-header">
                             <h5 class="modal-title" id="bayarModalLabel{{ $item['id'] }}">
@@ -285,7 +284,7 @@
                         </div>
                         <div class="modal-footer">
                             <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
-                            <button type="submit" class="btn btn-primary">Simpan Pembayaran</button>
+                            <button type="submit" class="btn btn-primary">Ya, Tandai Lunas</button>
                         </div>
                     </form>
                 </div>
@@ -420,14 +419,6 @@
                     const confirmMessage = document.getElementById('spmbConfirmMessage');
                     const confirmButton = document.getElementById('spmbConfirmSubmit');
                     const confirmConfig = {
-                        bayar: {
-                            title: 'Konfirmasi Pembayaran',
-                            message: function(nama) {
-                                return 'Tandai pendaftar ' + nama +
-                                    ' telah berhasil membayar? Status pembayaran akan diperbarui dan nomor pendaftaran diterbitkan.';
-                            },
-                            label: 'Ya, Tandai Lunas'
-                        },
                         tarik: {
                             title: 'Konfirmasi Tarik Data',
                             message: function(nama) {
