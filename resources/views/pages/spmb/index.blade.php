@@ -147,6 +147,29 @@
                         </div>
                     </form>
 
+                    <div class="border-top pt-3 mb-3">
+                        <form method="GET" action="{{ route('spmb.export') }}" class="row g-2 align-items-end">
+                            <div class="col-12">
+                                <h6 class="mb-0">Laporan Pemasukan</h6>
+                            </div>
+                            <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] ?? '' }}">
+                            <input type="hidden" name="unit" value="{{ $filters['unit'] ?? '' }}">
+                            <div class="col-12 col-sm-6 col-lg-3">
+                                <label for="export_paid_from" class="form-label small mb-1">Dari Tanggal</label>
+                                <input type="date" name="paid_from" id="export_paid_from" class="form-control"
+                                    value="{{ old('paid_from', request('paid_from')) }}">
+                            </div>
+                            <div class="col-12 col-sm-6 col-lg-3">
+                                <label for="export_paid_to" class="form-label small mb-1">Sampai Tanggal</label>
+                                <input type="date" name="paid_to" id="export_paid_to" class="form-control"
+                                    value="{{ old('paid_to', request('paid_to')) }}">
+                            </div>
+                            <div class="col-12 col-sm-auto">
+                                <button type="submit" class="btn btn-success btn-radius">Unduh CSV</button>
+                            </div>
+                        </form>
+                    </div>
+
                     @if ($error)
                         <div
                             class="alert alert-danger d-flex flex-wrap justify-content-between align-items-center gap-2">

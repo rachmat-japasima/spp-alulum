@@ -94,6 +94,115 @@ class SpmbController extends Controller
         ]);
     }
 
+    public function export(Request $request, SpmbApiClient $client)
+    {
+        $rules = [
+            'unit' => ['nullable', Rule::in(['RA', 'SD', 'SMP', 'SMA'])],
+            'academic_year' => ['nullable', 'string', 'max:20'],
+            'paid_from' => ['nullable', 'date_format:Y-m-d'],
+            'paid_to' => ['nullable', 'date_format:Y-m-d'],
+        ];
+
+        if ($request->filled('paid_from')) {
+            $rules['paid_to'][] = 'after_or_equal:paid_from';
+        }
+
+        $validated = $request->validate($rules);
+
+        $filters = array_filter([
+            'unit' => $validated['unit'] ?? null,
+            'academic_year' => $validated['academic_year'] ?? null,
+            'paid_from' => $validated['paid_from'] ?? null,
+            'paid_to' => $validated['paid_to'] ?? null,
+        ], fn ($value) => $value !== null && $value !== '');
+
+        $filters += [
+            'status' => 'aktif',
+            'payment_status' => 'paid',
+            'per_page' => 100,
+        ];
+
+        $rows = [];
+        $page = 1;
+        $maxPages = 500;
+
+        do {
+            $filters['page'] = $page;
+
+            try {
+                $payload = $client->applicants($filters);
+            } catch (SpmbApiException $e) {
+                // ponytail: generic flash avoids leaking upstream details; log if ops needs diagnosis
+                return redirect()->back()->withInput()->with(
+                    'error',
+                    'Gagal mengunduh laporan pemasukan SPMB. Silakan coba lagi.'
+                );
+            }
+
+            foreach (($payload['data'] ?? []) as $row) {
+                if (is_array($row)) {
+                    $rows[] = $row;
+                }
+            }
+
+            $lastPage = max(1, (int) ($payload['meta']['last_page'] ?? 1));
+            $currentPage = max($page, (int) ($payload['meta']['current_page'] ?? $page));
+            $page = $currentPage + 1;
+        } while ($page <= $lastPage && $page <= $maxPages);
+
+        $sanitize = function ($value): string {
+            $value = (string) ($value ?? '');
+
+            return preg_match('/^[=+\-@]/', $value) ? "'".$value : $value;
+        };
+
+        $filename = 'laporan-pembayaran-spmb-'.now()->format('Ymd-Hi').'.csv';
+
+        return response()->streamDownload(function () use ($rows, $sanitize) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, [
+                'No',
+                'Nomor Pendaftaran',
+                'Nama',
+                'NIK',
+                'NISN',
+                'Email',
+                'No WA',
+                'Unit',
+                'Tahun Ajaran',
+                'Metode Pembayaran',
+                'Nominal',
+                'Tanggal Lunas',
+                'Catatan',
+            ], ',', '"', '');
+
+            foreach ($rows as $index => $row) {
+                $cells = [
+                    $index + 1,
+                    $row['nomor_pendaftaran'] ?? '',
+                    $row['nama'] ?? '',
+                    $row['nik'] ?? '',
+                    $row['nisn'] ?? '',
+                    $row['email'] ?? '',
+                    $row['no_wa'] ?? '',
+                    $row['unit'] ?? ($row['tingkat'] ?? ''),
+                    $row['academic_year'] ?? '',
+                    $row['payment_method'] ?? '',
+                    $row['payment_amount'] ?? '',
+                    $row['paid_at'] ?? '',
+                    $row['payment_note'] ?? '',
+                ];
+
+                fputcsv($out, array_map($sanitize, $cells), ',', '"', '');
+            }
+
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
     public function preview(int $id, SpmbApiClient $client): JsonResponse
     {
         try {

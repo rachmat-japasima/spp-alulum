@@ -647,6 +647,241 @@ class SpmbTest extends TestCase
         $response->assertDontSee('Internal SQL detail should not leak.');
     }
 
+    public function test_export_streams_multipage_csv_with_bom_headers_filename_and_pagination(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::sequence()
+                ->push($this->listResponse([
+                    [
+                        'id' => 1,
+                        'nomor_pendaftaran' => 'SPMB-SD-2026-0001',
+                        'nama' => 'Aisyah',
+                        'nik' => '7100010000',
+                        'nisn' => '800001',
+                        'email' => 'aisyah@example.test',
+                        'no_wa' => '081234567890',
+                        'tingkat' => 'SD',
+                        'academic_year' => '2026/2027',
+                        'payment_method' => 'offline',
+                        'payment_amount' => 250000,
+                        'paid_at' => '2026-07-10',
+                        'payment_note' => 'Tunai, di kantor',
+                    ],
+                ], [
+                    'current_page' => 1,
+                    'last_page' => 2,
+                    'per_page' => 100,
+                ]))
+                ->push($this->listResponse([
+                    [
+                        'id' => 2,
+                        'nomor_pendaftaran' => 'SPMB-SMP-2026-0002',
+                        'nama' => 'Budi',
+                        'nik' => '7100010001',
+                        'nisn' => '800002',
+                        'email' => 'budi@example.test',
+                        'no_wa' => '081234567891',
+                        'tingkat' => 'SMP',
+                        'academic_year' => '2026/2027',
+                        'payment_method' => 'online',
+                        'payment_amount' => 300000,
+                        'paid_at' => '2026-07-11',
+                        'payment_note' => '',
+                    ],
+                ], [
+                    'current_page' => 2,
+                    'last_page' => 2,
+                    'per_page' => 100,
+                ])),
+        ]);
+
+        $response = $this->actingAs($this->kasir())->get(
+            '/dashboard/spmb/export?unit=SD&academic_year=2026/2027&paid_from=2026-07-01&paid_to=2026-07-31'
+        );
+
+        $response->assertOk();
+        $response->assertDownload();
+        $response->assertHeader('content-type', 'text/csv; charset=UTF-8');
+        $this->assertMatchesRegularExpression(
+            '/laporan-pembayaran-spmb-\d{8}-\d{4}\.csv/',
+            (string) $response->headers->get('content-disposition')
+        );
+
+        $content = $response->streamedContent();
+        $this->assertStringStartsWith("\xEF\xBB\xBF", $content);
+        $lines = array_values(array_filter(explode("\n", trim(substr($content, 3))), fn ($line) => $line !== ''));
+        $this->assertCount(3, $lines);
+
+        $this->assertSame([
+            'No',
+            'Nomor Pendaftaran',
+            'Nama',
+            'NIK',
+            'NISN',
+            'Email',
+            'No WA',
+            'Unit',
+            'Tahun Ajaran',
+            'Metode Pembayaran',
+            'Nominal',
+            'Tanggal Lunas',
+            'Catatan',
+        ], str_getcsv($lines[0]));
+
+        $first = str_getcsv($lines[1]);
+        $second = str_getcsv($lines[2]);
+        $this->assertSame('1', $first[0]);
+        $this->assertSame('SPMB-SD-2026-0001', $first[1]);
+        $this->assertSame('Aisyah', $first[2]);
+        $this->assertSame('SD', $first[7]);
+        $this->assertSame('250000', $first[10]);
+        $this->assertSame('Tunai, di kantor', $first[12]);
+        $this->assertSame('2', $second[0]);
+        $this->assertSame('Budi', $second[2]);
+        $this->assertSame('SMP', $second[7]);
+
+        Http::assertSentCount(2);
+        Http::assertSent(function (ClientRequest $request) {
+            parse_str(parse_url($request->url(), PHP_URL_QUERY) ?? '', $query);
+
+            return $request->url() !== '' && str_contains($request->url(), 'https://spmb.test/api/spmb/v1/applicants')
+                && ($query['unit'] ?? null) === 'SD'
+                && ($query['academic_year'] ?? null) === '2026/2027'
+                && ($query['status'] ?? null) === 'aktif'
+                && ($query['payment_status'] ?? null) === 'paid'
+                && ($query['paid_from'] ?? null) === '2026-07-01'
+                && ($query['paid_to'] ?? null) === '2026-07-31'
+                && ($query['per_page'] ?? null) === '100'
+                && ($query['page'] ?? null) === '1';
+        });
+        Http::assertSent(function (ClientRequest $request) {
+            parse_str(parse_url($request->url(), PHP_URL_QUERY) ?? '', $query);
+
+            return str_contains($request->url(), 'https://spmb.test/api/spmb/v1/applicants')
+                && ($query['page'] ?? null) === '2'
+                && ($query['per_page'] ?? null) === '100';
+        });
+    }
+
+    public function test_export_sanitizes_formula_injection_cells(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([
+                [
+                    'id' => 1,
+                    'nomor_pendaftaran' => '=HYPERLINK("http://evil.test")',
+                    'nama' => '+cmd|calc',
+                    'nik' => '-7100010000',
+                    'nisn' => '@SUM(A1:A2)',
+                    'email' => 'normal@example.test',
+                    'no_wa' => '0812',
+                    'tingkat' => 'RA',
+                    'academic_year' => '2026/2027',
+                    'payment_method' => 'offline',
+                    'payment_amount' => 100000,
+                    'paid_at' => '2026-07-10',
+                    'payment_note' => '-1+1',
+                ],
+            ])),
+        ]);
+
+        $response = $this->actingAs($this->kasir())->get('/dashboard/spmb/export');
+
+        $response->assertOk();
+        $lines = array_values(array_filter(
+            explode("\n", trim(substr($response->streamedContent(), 3))),
+            fn ($line) => $line !== ''
+        ));
+        $row = str_getcsv($lines[1]);
+
+        $this->assertSame("'=HYPERLINK(\"http://evil.test\")", $row[1]);
+        $this->assertSame("'+cmd|calc", $row[2]);
+        $this->assertSame("'-7100010000", $row[3]);
+        $this->assertSame("'@SUM(A1:A2)", $row[4]);
+        $this->assertSame('normal@example.test', $row[5]);
+        $this->assertSame("'-1+1", $row[12]);
+    }
+
+    public function test_export_validates_dates_and_paid_range(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([])),
+        ]);
+
+        $this->actingAs($this->kasir())
+            ->get('/dashboard/spmb/export?paid_from=17-12-2026')
+            ->assertRedirect()
+            ->assertSessionHasErrors('paid_from');
+
+        $this->actingAs($this->kasir())
+            ->get('/dashboard/spmb/export?paid_to=2026-13-99')
+            ->assertRedirect()
+            ->assertSessionHasErrors('paid_to');
+
+        $this->actingAs($this->kasir())
+            ->get('/dashboard/spmb/export?paid_from=2026-07-31&paid_to=2026-07-01')
+            ->assertRedirect()
+            ->assertSessionHasErrors('paid_to');
+
+        $this->actingAs($this->kasir())
+            ->get('/dashboard/spmb/export?unit=SD&paid_to=2026-07-31')
+            ->assertOk();
+
+        Http::assertSent(function (ClientRequest $request) {
+            parse_str(parse_url($request->url(), PHP_URL_QUERY) ?? '', $query);
+
+            return str_contains($request->url(), 'https://spmb.test/api/spmb/v1/applicants')
+                && !array_key_exists('paid_from', $query)
+                && ($query['paid_to'] ?? null) === '2026-07-31';
+        });
+    }
+
+    public function test_export_redirects_back_with_generic_flash_on_api_error(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response([
+                'error' => [
+                    'code' => 'server_error',
+                    'message' => 'SQLSTATE[HY000] secret internal detail',
+                ],
+            ], 500),
+        ]);
+
+        $response = $this->actingAs($this->kasir())
+            ->from('/dashboard/spmb')
+            ->get('/dashboard/spmb/export');
+
+        $response->assertRedirect('/dashboard/spmb');
+        $response->assertSessionHas('error', 'Gagal mengunduh laporan pemasukan SPMB. Silakan coba lagi.');
+        $this->assertStringNotContainsString(
+            'SQLSTATE',
+            (string) session('error')
+        );
+    }
+
+    public function test_index_renders_report_form_with_current_filters(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([], [
+                'academic_years' => ['2026/2027'],
+            ])),
+        ]);
+
+        $response = $this->actingAs($this->kasir())
+            ->get('/dashboard/spmb?unit=SD&academic_year=2026/2027');
+
+        $response->assertOk();
+        $response->assertSee('Laporan Pemasukan');
+        $response->assertSee(route('spmb.export'), false);
+        $response->assertSee('name="paid_from"', false);
+        $response->assertSee('name="paid_to"', false);
+        $response->assertSee('Unduh CSV');
+        $response->assertSee('name="unit" value="SD"', false);
+        $response->assertSee('name="academic_year" value="2026/2027"', false);
+        $response->assertSee('for="export_paid_from"', false);
+        $response->assertSee('for="export_paid_to"', false);
+    }
+
     public function test_bayar_posts_mark_paid_payload_and_flashes_nomor_pendaftaran(): void
     {
         $this->fakeSpmb([
