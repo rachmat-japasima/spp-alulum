@@ -37,6 +37,62 @@
             @endif
 
             <div class="col-12">
+                @if ($summaryError)
+                    <div class="alert alert-warning py-2 mb-3 small" role="alert">Ringkasan SPMB tidak tersedia.</div>
+                @elseif (is_array($summary))
+                    @php
+                        $rupiah = fn ($value) => 'Rp ' . number_format((int) $value, 0, ',', '.');
+                        $summaryCards = [
+                            ['label' => 'Total Pendaftar', 'value' => (int) ($summary['total_applicants'] ?? 0)],
+                            ['label' => 'Sudah Bayar', 'value' => (int) ($summary['paid'] ?? 0)],
+                            ['label' => 'Belum Bayar', 'value' => (int) ($summary['unpaid'] ?? 0)],
+                            ['label' => 'Total Pemasukan', 'value' => $rupiah($summary['income_total'] ?? 0)],
+                            ['label' => 'Pemasukan Bulan Ini', 'value' => $rupiah($summary['income_this_month'] ?? 0)],
+                        ];
+                    @endphp
+                    <div class="mb-4">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <h5 class="mb-0">Ringkasan SPMB</h5>
+                            <span class="text-muted small">
+                                Dibatalkan: {{ (int) ($summary['cancelled'] ?? 0) }} &middot;
+                                Dikembalikan: {{ (int) ($summary['refunded'] ?? 0) }}
+                            </span>
+                        </div>
+                        <div class="row g-2 mb-2">
+                            @foreach ($summaryCards as $card)
+                                <div class="col-12 col-sm-6 col-lg">
+                                    <div class="card h-100">
+                                        <div class="card-body py-2 px-3">
+                                            <div class="text-muted small">{{ $card['label'] }}</div>
+                                            <div class="fw-semibold fs-5">{{ $card['value'] }}</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                        <div class="row g-2">
+                            @foreach (['RA', 'SD', 'SMP', 'SMA'] as $unit)
+                                @php
+                                    $unitSummary = $summary['by_unit'][$unit] ?? [];
+                                @endphp
+                                <div class="col-6 col-lg-3">
+                                    <div class="card h-100">
+                                        <div class="card-body py-2 px-3 small">
+                                            <div class="fw-semibold">{{ $unit }}</div>
+                                            <div class="text-muted">
+                                                {{ (int) ($unitSummary['paid'] ?? 0) }}/{{ (int) ($unitSummary['total_applicants'] ?? 0) }}
+                                                &middot; {{ $rupiah($unitSummary['income_total'] ?? 0) }}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+            </div>
+
+            <div class="col-12">
                 <div class="statistics-card">
                     <form method="GET" action="{{ route('spmb.index') }}" class="row g-2 align-items-end mb-4">
                         <div class="col-12">

@@ -160,9 +160,57 @@ class SpmbTest extends TestCase
         ];
     }
 
+    private function summaryResponse(array $overrides = []): array
+    {
+        $emptyUnit = [
+            'total_applicants' => 0,
+            'paid' => 0,
+            'unpaid' => 0,
+            'cancelled' => 0,
+            'income_total' => 0,
+        ];
+
+        return [
+            'data' => array_merge([
+                'total_applicants' => 12,
+                'paid' => 5,
+                'unpaid' => 4,
+                'cancelled' => 2,
+                'refunded' => 1,
+                'income_total' => 1250000,
+                'income_this_month' => 500000,
+                'by_unit' => [
+                    'RA' => $emptyUnit,
+                    'SD' => [
+                        'total_applicants' => 5,
+                        'paid' => 2,
+                        'unpaid' => 2,
+                        'cancelled' => 1,
+                        'income_total' => 750000,
+                    ],
+                    'SMP' => $emptyUnit,
+                    'SMA' => $emptyUnit,
+                ],
+            ], $overrides),
+            'meta' => [
+                'academic_year' => '2026/2027',
+                'unit' => null,
+                'active_academic_year' => '2026/2027',
+                'generated_at' => '2026-12-17T08:00:00+07:00',
+            ],
+        ];
+    }
+
+    private function fakeSpmb(array $fakes): void
+    {
+        Http::fake($fakes + [
+            'https://spmb.test/api/spmb/v1/summary*' => Http::response($this->summaryResponse()),
+        ]);
+    }
+
     public function test_index_renders_list_and_shows_bayar_only_for_unpaid_active_rows(): void
     {
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([
                 $this->applicant(['id' => 1, 'nama' => 'Aisyah', 'payment_status' => 'unpaid', 'payment_amount' => 250000]),
                 $this->applicant([
@@ -212,7 +260,7 @@ class SpmbTest extends TestCase
 
     public function test_filters_are_forwarded_as_query_params_with_bearer_token(): void
     {
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([], [
                 'current_page' => 2,
                 'last_page' => 2,
@@ -242,7 +290,7 @@ class SpmbTest extends TestCase
 
     public function test_academic_year_filter_is_forwarded_and_selected(): void
     {
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([])),
         ]);
 
@@ -263,7 +311,7 @@ class SpmbTest extends TestCase
 
     public function test_academic_year_options_come_from_api_meta(): void
     {
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([], [
                 'academic_years' => ['2030/2031', '2026/2027'],
             ])),
@@ -279,7 +327,7 @@ class SpmbTest extends TestCase
 
     public function test_selected_academic_year_not_in_api_meta_is_prepended(): void
     {
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([], [
                 'academic_years' => ['2026/2027'],
             ])),
@@ -295,7 +343,7 @@ class SpmbTest extends TestCase
 
     public function test_academic_year_filter_not_sent_when_cleared_to_all(): void
     {
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([])),
         ]);
 
@@ -316,7 +364,7 @@ class SpmbTest extends TestCase
         SchoolYear::create(['tahun_ajaran' => '2026/2027', 'status' => 1]);
         SchoolYear::create(['tahun_ajaran' => '2025/2026', 'status' => 0]);
 
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([], [
                 'academic_years' => ['2026/2027', '2025/2026'],
             ])),
@@ -343,7 +391,7 @@ class SpmbTest extends TestCase
     {
         SchoolYear::create(['tahun_ajaran' => '2026/2027', 'status' => 1]);
 
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants*' => Http::sequence()
                 ->push($this->listResponse([
                     $this->applicant(['id' => 1, 'nama' => 'Pendaftar Lama']),
@@ -366,7 +414,7 @@ class SpmbTest extends TestCase
         $response->assertDontSee('Pendaftar Lama');
         $response->assertSee('value="2027/2028" selected', false);
 
-        Http::assertSentCount(2);
+        Http::assertSentCount(3);
 
         Http::assertSent(function (ClientRequest $request) {
             parse_str(parse_url($request->url(), PHP_URL_QUERY) ?? '', $query);
@@ -383,13 +431,20 @@ class SpmbTest extends TestCase
                 && ($query['payment_status'] ?? null) === 'unpaid'
                 && ($query['academic_year'] ?? null) === '2027/2028';
         });
+
+        Http::assertSent(function (ClientRequest $request) {
+            parse_str(parse_url($request->url(), PHP_URL_QUERY) ?? '', $query);
+
+            return str_contains($request->url(), 'https://spmb.test/api/spmb/v1/summary')
+                && $query === ['academic_year' => '2027/2028'];
+        });
     }
 
     public function test_default_filters_make_single_call_when_api_active_year_matches_local(): void
     {
         SchoolYear::create(['tahun_ajaran' => '2026/2027', 'status' => 1]);
 
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([], [
                 'active_academic_year' => '2026/2027',
                 'academic_years' => ['2026/2027'],
@@ -400,14 +455,14 @@ class SpmbTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('value="2026/2027" selected', false);
-        Http::assertSentCount(1);
+        Http::assertSentCount(2);
     }
 
     public function test_default_filters_make_single_call_when_api_active_year_missing_or_empty(): void
     {
         SchoolYear::create(['tahun_ajaran' => '2026/2027', 'status' => 1]);
 
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([], [
                 'active_academic_year' => '   ',
             ])),
@@ -417,7 +472,7 @@ class SpmbTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('value="2026/2027" selected', false);
-        Http::assertSentCount(1);
+        Http::assertSentCount(2);
 
         Http::assertSent(function (ClientRequest $request) {
             parse_str(parse_url($request->url(), PHP_URL_QUERY) ?? '', $query);
@@ -430,7 +485,7 @@ class SpmbTest extends TestCase
     {
         SchoolYear::create(['tahun_ajaran' => '2026/2027', 'status' => 1]);
 
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([], [
                 'active_academic_year' => '2027/2028',
                 'academic_years' => ['2026/2027', '2027/2028'],
@@ -443,14 +498,14 @@ class SpmbTest extends TestCase
         $response->assertOk();
         $response->assertSee('value="2026/2027" selected', false);
         $response->assertDontSee('value="2027/2028" selected', false);
-        Http::assertSentCount(1);
+        Http::assertSentCount(2);
     }
 
     public function test_explicit_empty_filters_disable_defaults(): void
     {
         SchoolYear::create(['tahun_ajaran' => '2026/2027', 'status' => 1]);
 
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([], [
                 'academic_years' => ['2026/2027'],
             ])),
@@ -478,7 +533,7 @@ class SpmbTest extends TestCase
     {
         SchoolYear::create(['tahun_ajaran' => '2026/2027', 'status' => 1]);
 
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([], [
                 'academic_years' => ['2026/2027', '2025/2026'],
             ])),
@@ -509,7 +564,7 @@ class SpmbTest extends TestCase
         Carbon::setTestNow('2027-01-15');
 
         try {
-            Http::fake([
+            $this->fakeSpmb([
                 'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([], [
                     'academic_years' => [],
                 ])),
@@ -532,9 +587,69 @@ class SpmbTest extends TestCase
         }
     }
 
+    public function test_summary_cards_render_values_and_summary_query_uses_only_year_and_unit(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([], [
+                'academic_years' => ['2026/2027'],
+            ])),
+            'https://spmb.test/api/spmb/v1/summary*' => Http::response($this->summaryResponse()),
+        ]);
+
+        $response = $this->actingAs($this->kasir())->get(
+            '/dashboard/spmb?search=aisyah&unit=SD&status=aktif&payment_status=unpaid&academic_year=2026/2027&page=2'
+        );
+
+        $response->assertOk();
+        $response->assertSee('Ringkasan SPMB');
+        $response->assertSee('Total Pendaftar');
+        $response->assertSee('Sudah Bayar');
+        $response->assertSee('Belum Bayar');
+        $response->assertSee('Total Pemasukan');
+        $response->assertSee('Pemasukan Bulan Ini');
+        $response->assertSee('Rp 1.250.000');
+        $response->assertSee('Rp 500.000');
+        $response->assertSee('Dibatalkan: 2');
+        $response->assertSee('Dikembalikan: 1');
+        $response->assertSee('2/5');
+        $response->assertSee('Rp 750.000');
+        $response->assertSee('0/0');
+        $response->assertSee('RA');
+        $response->assertSee('SMA');
+
+        Http::assertSent(function (ClientRequest $request) {
+            parse_str(parse_url($request->url(), PHP_URL_QUERY) ?? '', $query);
+
+            return str_contains($request->url(), 'https://spmb.test/api/spmb/v1/summary')
+                && $query === ['unit' => 'SD', 'academic_year' => '2026/2027'];
+        });
+    }
+
+    public function test_summary_failure_shows_compact_alert_and_still_renders_applicants(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([
+                $this->applicant(['id' => 1, 'nama' => 'Aisyah']),
+            ])),
+            'https://spmb.test/api/spmb/v1/summary*' => Http::response([
+                'error' => [
+                    'code' => 'server_error',
+                    'message' => 'Internal SQL detail should not leak.',
+                ],
+            ], 500),
+        ]);
+
+        $response = $this->actingAs($this->kasir())->get('/dashboard/spmb?unit=SD');
+
+        $response->assertOk();
+        $response->assertSee('Ringkasan SPMB tidak tersedia.');
+        $response->assertSee('Aisyah');
+        $response->assertDontSee('Internal SQL detail should not leak.');
+    }
+
     public function test_bayar_posts_mark_paid_payload_and_flashes_nomor_pendaftaran(): void
     {
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants/5/mark-paid' => Http::response([
                 'data' => $this->applicant([
                     'id' => 5,
@@ -571,7 +686,7 @@ class SpmbTest extends TestCase
 
     public function test_bayar_surfaces_409_conflict_as_flash(): void
     {
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants/3/mark-paid' => Http::response([
                 'error' => [
                     'code' => 'conflict',
@@ -593,7 +708,7 @@ class SpmbTest extends TestCase
 
     public function test_bayar_surfaces_422_message_and_field_errors_as_flash(): void
     {
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants/7/mark-paid' => Http::response([
                 'error' => [
                     'code' => 'validation_failed',
@@ -635,7 +750,7 @@ class SpmbTest extends TestCase
 
     public function test_index_shows_graceful_error_state_on_503_api_not_configured(): void
     {
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants*' => Http::response([
                 'error' => [
                     'code' => 'api_not_configured',
@@ -653,7 +768,7 @@ class SpmbTest extends TestCase
 
     public function test_index_shows_empty_state_when_no_applicants(): void
     {
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([])),
         ]);
 
@@ -665,7 +780,7 @@ class SpmbTest extends TestCase
 
     public function test_preview_returns_mapped_applicant_fields_with_no_wa_as_telp_ortu(): void
     {
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
                 'data' => $this->detailApplicant([
                     'nama_ayah' => '  ',
@@ -708,7 +823,7 @@ class SpmbTest extends TestCase
 
     public function test_preview_maps_gender_perempuan_to_one_and_laki_laki_to_zero(): void
     {
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
                 'data' => $this->detailApplicant(['gender' => '  perempuan  ']),
             ]),
@@ -730,7 +845,7 @@ class SpmbTest extends TestCase
 
     public function test_preview_returns_json_error_on_api_failure(): void
     {
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants/99' => Http::response([
                 'error' => [
                     'code' => 'not_found',
@@ -747,7 +862,7 @@ class SpmbTest extends TestCase
 
     public function test_tarik_creates_siswa_and_spmb_import_with_mapped_values(): void
     {
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
                 'data' => $this->detailApplicant(['is_pindahan' => true]),
             ]),
@@ -803,7 +918,7 @@ class SpmbTest extends TestCase
 
     public function test_tarik_twice_returns_already_imported_error_and_creates_only_one_student(): void
     {
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
                 'data' => $this->detailApplicant(),
             ]),
@@ -826,7 +941,7 @@ class SpmbTest extends TestCase
 
     public function test_tarik_rejects_unpaid_applicant(): void
     {
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
                 'data' => $this->detailApplicant(['payment_status' => 'unpaid']),
             ]),
@@ -846,7 +961,7 @@ class SpmbTest extends TestCase
 
     public function test_tarik_surfaces_api_error_as_flash(): void
     {
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
                 'error' => [
                     'code' => 'not_found',
@@ -867,7 +982,7 @@ class SpmbTest extends TestCase
 
     public function test_index_renders_confirmation_modal_and_confirm_attributes(): void
     {
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([
                 $this->applicant(['id' => 1, 'nama' => 'Aisyah', 'payment_status' => 'unpaid']),
                 $this->applicant([
@@ -899,7 +1014,7 @@ class SpmbTest extends TestCase
             'imported_by' => 1,
         ]);
 
-        Http::fake([
+        $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([
                 $this->applicant(['id' => 1, 'nama' => 'Aisyah', 'payment_status' => 'unpaid']),
                 $this->applicant([

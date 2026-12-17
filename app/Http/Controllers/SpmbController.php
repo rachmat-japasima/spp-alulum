@@ -66,6 +66,15 @@ class SpmbController extends Controller
             $error = $this->messageWithFields($e);
         }
 
+        $summary = null;
+        $summaryError = null;
+        try {
+            $summaryPayload = $client->summary(array_intersect_key($filters, array_flip(['academic_year', 'unit'])));
+            $summary = is_array($summaryPayload['data'] ?? null) ? $summaryPayload['data'] : null;
+        } catch (SpmbApiException $e) {
+            $summaryError = $this->messageWithFields($e);
+        }
+
         $applicants = $payload['data'] ?? [];
         $ids = array_values(array_filter(array_column($applicants, 'id'), fn ($id) => $id !== null));
         $imported = $ids === []
@@ -80,6 +89,8 @@ class SpmbController extends Controller
             'academicYears' => $this->academicYears($payload, $filters['academic_year'] ?? null),
             'imported' => $imported,
             'error' => $error,
+            'summary' => $summary,
+            'summaryError' => $summaryError,
         ]);
     }
 
