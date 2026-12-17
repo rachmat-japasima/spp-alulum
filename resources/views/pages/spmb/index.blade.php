@@ -37,6 +37,73 @@
             @endif
 
             <div class="col-12">
+                @if ($summaryError)
+                    <div class="alert alert-warning py-2 mb-3 small" role="alert">Ringkasan SPMB tidak tersedia.</div>
+                @elseif (is_array($summary))
+                    @php
+                        $rupiah = fn ($value) => 'Rp ' . number_format((int) $value, 0, ',', '.');
+                        $summaryCards = [
+                            ['label' => 'Total Pendaftar', 'value' => (int) ($summary['total_applicants'] ?? 0)],
+                            ['label' => 'Sudah Bayar', 'value' => (int) ($summary['paid'] ?? 0)],
+                            ['label' => 'Belum Bayar', 'value' => (int) ($summary['unpaid'] ?? 0)],
+                            ['label' => 'Total Pemasukan', 'value' => $rupiah($summary['income_total'] ?? 0)],
+                            ['label' => 'Pemasukan Bulan Ini', 'value' => $rupiah($summary['income_this_month'] ?? 0)],
+                        ];
+                    @endphp
+                    <div class="mb-4">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <div>
+                                <h5 class="mb-0">Ringkasan SPMB</h5>
+                                @if (!empty($summaryMeta['academic_year']))
+                                    <div class="text-muted small">
+                                        @if (($filters['academic_year'] ?? '') === '')
+                                            Tahun Ajaran aktif: {{ $summaryMeta['academic_year'] }}
+                                        @else
+                                            Tahun Ajaran {{ $summaryMeta['academic_year'] }}
+                                        @endif
+                                    </div>
+                                @endif
+                            </div>
+                            <span class="text-muted small">
+                                Dibatalkan: {{ (int) ($summary['cancelled'] ?? 0) }} &middot;
+                                Dikembalikan: {{ (int) ($summary['refunded'] ?? 0) }}
+                            </span>
+                        </div>
+                        <div class="row g-2 mb-2">
+                            @foreach ($summaryCards as $card)
+                                <div class="col-12 col-sm-6 col-lg">
+                                    <div class="card h-100">
+                                        <div class="card-body py-2 px-3">
+                                            <div class="text-muted small">{{ $card['label'] }}</div>
+                                            <div class="fw-semibold fs-5">{{ $card['value'] }}</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                        <div class="row g-2">
+                            @foreach (['RA', 'SD', 'SMP', 'SMA'] as $unit)
+                                @php
+                                    $unitSummary = $summary['by_unit'][$unit] ?? [];
+                                @endphp
+                                <div class="col-6 col-lg-3">
+                                    <div class="card h-100">
+                                        <div class="card-body py-2 px-3 small">
+                                            <div class="fw-semibold">{{ $unit }}</div>
+                                            <div class="text-muted">
+                                                {{ (int) ($unitSummary['paid'] ?? 0) }}/{{ (int) ($unitSummary['total_applicants'] ?? 0) }}
+                                                &middot; {{ $rupiah($unitSummary['income_total'] ?? 0) }}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+            </div>
+
+            <div class="col-12">
                 <div class="statistics-card">
                     <form method="GET" action="{{ route('spmb.index') }}" class="row g-2 align-items-end mb-4">
                         <div class="col-12">
@@ -90,6 +157,29 @@
                             </select>
                         </div>
                     </form>
+
+                    <div class="border-top pt-3 mb-3">
+                        <form method="GET" action="{{ route('spmb.export') }}" class="row g-2 align-items-end">
+                            <div class="col-12">
+                                <h6 class="mb-0">Laporan Pemasukan</h6>
+                            </div>
+                            <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] ?? '' }}">
+                            <input type="hidden" name="unit" value="{{ $filters['unit'] ?? '' }}">
+                            <div class="col-12 col-sm-6 col-lg-3">
+                                <label for="export_paid_from" class="form-label small mb-1">Dari Tanggal</label>
+                                <input type="date" name="paid_from" id="export_paid_from" class="form-control"
+                                    value="{{ old('paid_from', request('paid_from')) }}">
+                            </div>
+                            <div class="col-12 col-sm-6 col-lg-3">
+                                <label for="export_paid_to" class="form-label small mb-1">Sampai Tanggal</label>
+                                <input type="date" name="paid_to" id="export_paid_to" class="form-control"
+                                    value="{{ old('paid_to', request('paid_to')) }}">
+                            </div>
+                            <div class="col-12 col-sm-auto">
+                                <button type="submit" class="btn btn-success btn-radius">Unduh CSV</button>
+                            </div>
+                        </form>
+                    </div>
 
                     @if ($error)
                         <div
@@ -190,6 +280,7 @@
                                                 @elseif ($canTarik)
                                                     <button type="button" class="btn btn-success btn-sm tarik-data-btn"
                                                         data-bs-toggle="modal" data-bs-target="#tarikDataModal"
+                                                        data-applicant-id="{{ $item['id'] }}"
                                                         data-preview-url="{{ route('spmb.preview', $item['id']) }}"
                                                         data-tarik-url="{{ route('spmb.tarik', $item['id']) }}"
                                                         data-nama="{{ $item['nama'] ?? '-' }}">Tarik Data</button>
@@ -248,7 +339,8 @@
             <div class="modal fade" id="bayarModal{{ $item['id'] }}" tabindex="-1"
                 aria-labelledby="bayarModalLabel{{ $item['id'] }}" aria-hidden="true">
                 <div class="modal-dialog">
-                    <form method="POST" action="{{ route('spmb.bayar', $item['id']) }}" class="modal-content">
+                    <form method="POST" action="{{ route('spmb.bayar', $item['id']) }}" class="modal-content"
+                        data-single-submit>
                         @csrf
                         <div class="modal-header">
                             <h5 class="modal-title" id="bayarModalLabel{{ $item['id'] }}">
@@ -353,31 +445,32 @@
                             <div class="col-md-6 mb-2">
                                 <label for="tarik_nis" class="form-label">NIS</label>
                                 <input type="text" name="nis" id="tarik_nis" class="form-control"
-                                    maxlength="25" required>
+                                    value="{{ old('nis') }}" maxlength="25" required>
                             </div>
                             <div class="col-md-6 mb-2">
                                 <label for="tarik_kelas" class="form-label">Kelas</label>
                                 <select name="kelas" id="tarik_kelas" class="form-select" required>
                                     <option value="">Pilih kelas</option>
                                     @foreach (array_merge(['RA'], range(1, 12)) as $kelas)
-                                        <option value="{{ $kelas }}">{{ $kelas }}</option>
+                                        <option value="{{ $kelas }}" @selected(old('kelas') == (string) $kelas)>
+                                            {{ $kelas }}</option>
                                     @endforeach
                                 </select>
                             </div>
                             <div class="col-md-6 mb-2">
                                 <label for="tarik_grup" class="form-label">Grup</label>
                                 <input type="text" name="grup" id="tarik_grup" class="form-control"
-                                    maxlength="255" required>
+                                    value="{{ old('grup') }}" maxlength="255" required>
                             </div>
                             <div class="col-md-6 mb-2">
                                 <label for="tarik_asal_kelas" class="form-label">Asal Kelas</label>
                                 <input type="text" name="asal_kelas" id="tarik_asal_kelas" class="form-control"
-                                    maxlength="255" required>
+                                    value="{{ old('asal_kelas') }}" maxlength="255" required>
                             </div>
                             <div class="col-md-6 mb-2">
                                 <label for="tarik_tmt_masuk" class="form-label">Tanggal Masuk</label>
                                 <input type="date" name="tmt_masuk" id="tarik_tmt_masuk" class="form-control"
-                                    value="{{ now()->format('Y-m-d') }}" required>
+                                    value="{{ old('tmt_masuk', now()->format('Y-m-d')) }}" required>
                             </div>
                         </div>
                     </div>
@@ -412,12 +505,29 @@
     @push('addon-scripts')
         <script>
             document.addEventListener('DOMContentLoaded', function() {
+                const reopenTarik = @json(session('reopen_tarik'));
+
+                document.querySelectorAll('form[data-single-submit]').forEach(function(form) {
+                    form.addEventListener('submit', function(event) {
+                        if (form.dataset.submitting === '1') {
+                            event.preventDefault();
+                            return;
+                        }
+                        form.dataset.submitting = '1';
+                        const submitButton = event.submitter || form.querySelector('button[type="submit"]');
+                        if (submitButton) {
+                            submitButton.disabled = true;
+                        }
+                    });
+                });
+
                 const confirmEl = document.getElementById('spmbConfirmModal');
-                if (confirmEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+                const confirmTitle = document.getElementById('spmbConfirmModalLabel');
+                const confirmMessage = document.getElementById('spmbConfirmMessage');
+                const confirmButton = document.getElementById('spmbConfirmSubmit');
+                if (confirmEl && confirmTitle && confirmMessage && confirmButton &&
+                    typeof bootstrap !== 'undefined' && bootstrap.Modal) {
                     const confirmModal = bootstrap.Modal.getInstance(confirmEl) || new bootstrap.Modal(confirmEl);
-                    const confirmTitle = document.getElementById('spmbConfirmModalLabel');
-                    const confirmMessage = document.getElementById('spmbConfirmMessage');
-                    const confirmButton = document.getElementById('spmbConfirmSubmit');
                     const confirmConfig = {
                         tarik: {
                             title: 'Konfirmasi Tarik Data',
@@ -437,6 +547,7 @@
                             return;
                         }
                         if (form.dataset.confirmSubmitting === '1') {
+                            event.preventDefault();
                             return;
                         }
                         const config = confirmConfig[form.dataset.confirmAction];
@@ -465,6 +576,10 @@
                         const form = pendingForm;
                         pendingForm = null;
                         form.dataset.confirmSubmitting = '1';
+                        const targetSubmit = form.querySelector('button[type="submit"]');
+                        if (targetSubmit) {
+                            targetSubmit.disabled = true;
+                        }
                         confirmModal.hide();
                         form.submit();
                     });
@@ -490,10 +605,17 @@
                 const errorBox = document.getElementById('tarikDataError');
                 const content = document.getElementById('tarikDataContent');
                 const submit = document.getElementById('tarikDataSubmit');
+                if (!form || !title || !loading || !errorBox || !content || !submit) {
+                    return;
+                }
                 let requestSeq = 0;
 
                 const setText = function(id, value) {
-                    document.getElementById(id).textContent = (value === null || value === undefined || value ===
+                    const element = document.getElementById(id);
+                    if (!element) {
+                        return;
+                    }
+                    element.textContent = (value === null || value === undefined || value ===
                             '') ?
                         '-' :
                         value;
@@ -569,6 +691,15 @@
                 modalEl.addEventListener('hidden.bs.modal', function() {
                     requestSeq++;
                 });
+
+                if (reopenTarik && reopenTarik.applicant_id !== undefined && reopenTarik.applicant_id !== null) {
+                    const trigger = Array.from(document.querySelectorAll('.tarik-data-btn')).find(function(button) {
+                        return button.dataset.applicantId === String(reopenTarik.applicant_id);
+                    });
+                    if (trigger) {
+                        trigger.click();
+                    }
+                }
             });
         </script>
     @endpush

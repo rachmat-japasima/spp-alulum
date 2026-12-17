@@ -26,6 +26,15 @@ class SpmbApiClient
         return $this->handle($response);
     }
 
+    public function summary(array $filters = []): array
+    {
+        $query = array_filter($filters, fn ($value) => $value !== null && $value !== '');
+
+        $response = $this->send(fn (PendingRequest $client) => $client->get('/summary', $query));
+
+        return $this->handle($response);
+    }
+
     public function markPaid(int $id, array $payload): array
     {
         // ponytail: no retry on POST, mark-paid is a write; repeat calls are idempotent via changed:false
