@@ -68,10 +68,12 @@ class SpmbController extends Controller
         }
 
         $summary = null;
+        $summaryMeta = [];
         $summaryError = null;
         try {
             $summaryPayload = $client->summary(array_intersect_key($filters, array_flip(['academic_year', 'unit'])));
             $summary = is_array($summaryPayload['data'] ?? null) ? $summaryPayload['data'] : null;
+            $summaryMeta = is_array($summaryPayload['meta'] ?? null) ? $summaryPayload['meta'] : [];
         } catch (SpmbApiException $e) {
             $summaryError = $this->messageWithFields($e);
         }
@@ -91,6 +93,7 @@ class SpmbController extends Controller
             'imported' => $imported,
             'error' => $error,
             'summary' => $summary,
+            'summaryMeta' => $summaryMeta,
             'summaryError' => $summaryError,
         ]);
     }
@@ -154,7 +157,11 @@ class SpmbController extends Controller
         $sanitize = function ($value): string {
             $value = (string) ($value ?? '');
 
-            return preg_match('/^[=+\-@]/', $value) ? "'".$value : $value;
+            if ($value !== '' && in_array($value[0], ["\t", "\r"], true)) {
+                return "'".$value;
+            }
+
+            return preg_match('/^[=+\-@]/', ltrim($value)) ? "'".$value : $value;
         };
 
         $filename = 'laporan-pembayaran-spmb-'.now()->format('Ymd-Hi').'.csv';

@@ -52,7 +52,18 @@
                     @endphp
                     <div class="mb-4">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                            <h5 class="mb-0">Ringkasan SPMB</h5>
+                            <div>
+                                <h5 class="mb-0">Ringkasan SPMB</h5>
+                                @if (!empty($summaryMeta['academic_year']))
+                                    <div class="text-muted small">
+                                        @if (($filters['academic_year'] ?? '') === '')
+                                            Tahun Ajaran aktif: {{ $summaryMeta['academic_year'] }}
+                                        @else
+                                            Tahun Ajaran {{ $summaryMeta['academic_year'] }}
+                                        @endif
+                                    </div>
+                                @endif
+                            </div>
                             <span class="text-muted small">
                                 Dibatalkan: {{ (int) ($summary['cancelled'] ?? 0) }} &middot;
                                 Dikembalikan: {{ (int) ($summary['refunded'] ?? 0) }}

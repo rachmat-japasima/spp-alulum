@@ -160,7 +160,7 @@ class SpmbTest extends TestCase
         ];
     }
 
-    private function summaryResponse(array $overrides = []): array
+    private function summaryResponse(array $overrides = [], array $metaOverrides = []): array
     {
         $emptyUnit = [
             'total_applicants' => 0,
@@ -192,12 +192,12 @@ class SpmbTest extends TestCase
                     'SMA' => $emptyUnit,
                 ],
             ], $overrides),
-            'meta' => [
+            'meta' => array_merge([
                 'academic_year' => '2026/2027',
                 'unit' => null,
                 'active_academic_year' => '2026/2027',
                 'generated_at' => '2026-12-17T08:00:00+07:00',
-            ],
+            ], $metaOverrides),
         ];
     }
 
@@ -602,6 +602,7 @@ class SpmbTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('Ringkasan SPMB');
+        $response->assertSee('Tahun Ajaran 2026/2027');
         $response->assertSee('Total Pendaftar');
         $response->assertSee('Sudah Bayar');
         $response->assertSee('Belum Bayar');
@@ -622,6 +623,32 @@ class SpmbTest extends TestCase
 
             return str_contains($request->url(), 'https://spmb.test/api/spmb/v1/summary')
                 && $query === ['unit' => 'SD', 'academic_year' => '2026/2027'];
+        });
+    }
+
+    public function test_summary_scope_is_explicit_when_academic_year_filter_is_empty(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([], [
+                'academic_years' => ['2026/2027', '2027/2028'],
+            ])),
+            'https://spmb.test/api/spmb/v1/summary*' => Http::response($this->summaryResponse([], [
+                'academic_year' => '2027/2028',
+                'active_academic_year' => '2027/2028',
+            ])),
+        ]);
+
+        $response = $this->actingAs($this->kasir())->get('/dashboard/spmb?academic_year=');
+
+        $response->assertOk();
+        $response->assertSee('Ringkasan SPMB');
+        $response->assertSee('Tahun Ajaran aktif: 2027/2028');
+
+        Http::assertSent(function (ClientRequest $request) {
+            parse_str(parse_url($request->url(), PHP_URL_QUERY) ?? '', $query);
+
+            return str_contains($request->url(), 'https://spmb.test/api/spmb/v1/summary')
+                && $query === [];
         });
     }
 
@@ -800,6 +827,43 @@ class SpmbTest extends TestCase
         $this->assertSame("'@SUM(A1:A2)", $row[4]);
         $this->assertSame('normal@example.test', $row[5]);
         $this->assertSame("'-1+1", $row[12]);
+    }
+
+    public function test_export_sanitizes_tab_cr_and_leading_whitespace_formula_cells(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([
+                [
+                    'id' => 1,
+                    'nomor_pendaftaran' => "\t=SUM(A1)",
+                    'nama' => "\r=1+1",
+                    'nik' => " =CMD|' /C calc'!A0",
+                    'nisn' => "\tplain",
+                    'email' => "\rplain@example.test",
+                    'no_wa' => "  \t@evil",
+                    'tingkat' => 'RA',
+                    'academic_year' => '2026/2027',
+                    'payment_method' => 'offline',
+                    'payment_amount' => 100000,
+                    'paid_at' => '2026-07-10',
+                    'payment_note' => '  +1',
+                ],
+            ])),
+        ]);
+
+        $response = $this->actingAs($this->kasir())->get('/dashboard/spmb/export');
+
+        $response->assertOk();
+        $lines = explode("\n", trim(substr($response->streamedContent(), 3)));
+        $row = str_getcsv($lines[1], ',', '"', '');
+
+        $this->assertSame("'\t=SUM(A1)", $row[1]);
+        $this->assertSame("'\r=1+1", $row[2]);
+        $this->assertSame("' =CMD|' /C calc'!A0", $row[3]);
+        $this->assertSame("'\tplain", $row[4]);
+        $this->assertSame("'\rplain@example.test", $row[5]);
+        $this->assertSame("'  \t@evil", $row[6]);
+        $this->assertSame("'  +1", $row[12]);
     }
 
     public function test_export_validates_dates_and_paid_range(): void
