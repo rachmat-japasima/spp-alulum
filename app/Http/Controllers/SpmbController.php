@@ -32,7 +32,9 @@ class SpmbController extends Controller
             fn ($value) => $value !== null && $value !== ''
         );
 
-        if (!$request->hasAny(self::FILTER_KEYS)) {
+        $useDefaults = !$request->hasAny(self::FILTER_KEYS);
+
+        if ($useDefaults) {
             $filters['status'] = 'aktif';
             $filters['payment_status'] = 'unpaid';
             $filters['academic_year'] = $this->activeAcademicYear();
@@ -43,6 +45,23 @@ class SpmbController extends Controller
 
         try {
             $payload = $client->applicants($filters);
+
+            if ($useDefaults) {
+                $apiYear = $payload['meta']['active_academic_year'] ?? null;
+                $apiYear = is_string($apiYear) ? trim($apiYear) : '';
+
+                if ($apiYear !== '' && $apiYear !== $filters['academic_year']) {
+                    $nextFilters = $filters;
+                    $nextFilters['academic_year'] = $apiYear;
+
+                    try {
+                        $payload = $client->applicants($nextFilters);
+                        $filters = $nextFilters;
+                    } catch (SpmbApiException $e) {
+                        $error = $this->messageWithFields($e);
+                    }
+                }
+            }
         } catch (SpmbApiException $e) {
             $error = $this->messageWithFields($e);
         }
