@@ -15,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Throwable;
 
@@ -222,13 +223,22 @@ class SpmbController extends Controller
 
     public function tarik(Request $request, int $id, SpmbApiClient $client): RedirectResponse
     {
-        $validated = $request->validate([
+        $validator = Validator::make($request->all(), [
             'nis' => ['required', 'string', 'max:25'],
             'kelas' => ['required', Rule::in(['RA', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'])],
             'grup' => ['required', 'string', 'max:255'],
             'asal_kelas' => ['required', 'string', 'max:255'],
             'tmt_masuk' => ['required', 'date'],
         ]);
+
+        if ($validator->fails()) {
+            return back()->withInput()->withErrors($validator)->with('reopen_tarik', [
+                'applicant_id' => $id,
+                'old' => $request->only(['nis', 'kelas', 'grup', 'asal_kelas', 'tmt_masuk']),
+            ]);
+        }
+
+        $validated = $validator->validated();
 
         if (SpmbImport::where('applicant_id', $id)->exists()) {
             return back()->withInput()->with('error', self::ALREADY_IMPORTED);

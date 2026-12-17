@@ -1151,6 +1151,66 @@ class SpmbTest extends TestCase
         });
     }
 
+    public function test_tarik_validation_failure_flashes_reopen_context_and_old_values(): void
+    {
+        $this->fakeSpmb([]);
+
+        $response = $this->actingAs($this->kasir())
+            ->from('/dashboard/spmb?status=aktif&payment_status=paid')
+            ->post('/dashboard/spmb/5/tarik', $this->validTarikPayload([
+                'kelas' => '13',
+            ]));
+
+        $response->assertRedirect('/dashboard/spmb?status=aktif&payment_status=paid');
+        $response->assertSessionHasErrors('kelas');
+        $response->assertSessionHas('reopen_tarik', function ($context) {
+            return ($context['applicant_id'] ?? null) === 5
+                && ($context['old'] ?? null) === [
+                    'nis' => '20260001',
+                    'kelas' => '13',
+                    'grup' => 'A',
+                    'asal_kelas' => 'TK A',
+                    'tmt_masuk' => '2026-07-01',
+                ];
+        });
+        $this->assertSame('20260001', session()->getOldInput('nis'));
+
+        Http::assertNothingSent();
+    }
+
+    public function test_tarik_validation_error_page_reopens_modal_and_prefills_old_values(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([
+                $this->applicant([
+                    'id' => 5,
+                    'nama' => 'Aisyah',
+                    'payment_status' => 'paid',
+                    'nomor_pendaftaran' => 'SPMB-SD-2026-0007',
+                ]),
+            ])),
+        ]);
+
+        $response = $this->actingAs($this->kasir())
+            ->from('/dashboard/spmb?status=aktif&payment_status=paid')
+            ->followingRedirects()
+            ->post('/dashboard/spmb/5/tarik', $this->validTarikPayload([
+                'tmt_masuk' => '2026-99-99',
+            ]));
+
+        $response->assertOk();
+        $response->assertSee('data-applicant-id="5"', false);
+        $response->assertSee(
+            'const reopenTarik = {"applicant_id":5,"old":{"nis":"20260001","kelas":"1","grup":"A","asal_kelas":"TK A","tmt_masuk":"2026-99-99"}};',
+            false
+        );
+        $response->assertSee('value="20260001"', false);
+        $response->assertSee('value="1" selected', false);
+        $response->assertSee('value="A"', false);
+        $response->assertSee('value="TK A"', false);
+        $response->assertSee('value="2026-99-99"', false);
+    }
+
     public function test_tarik_twice_returns_already_imported_error_and_creates_only_one_student(): void
     {
         $this->fakeSpmb([
@@ -1234,6 +1294,8 @@ class SpmbTest extends TestCase
         $response->assertOk();
         $response->assertSee('spmbConfirmModal', false);
         $response->assertSee('data-confirm-action="tarik"', false);
+        $response->assertSee('data-single-submit', false);
+        $response->assertSee('data-applicant-id="2"', false);
         $response->assertDontSee('data-confirm-action="bayar"', false);
         $response->assertSee('Konfirmasi Tarik Data');
         $response->assertSee('Ya, Tandai Lunas');
