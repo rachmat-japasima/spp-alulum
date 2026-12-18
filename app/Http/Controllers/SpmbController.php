@@ -243,15 +243,14 @@ class SpmbController extends Controller
         $validator = Validator::make($request->all(), [
             'nis' => ['required', 'string', 'max:25'],
             'kelas' => ['required', Rule::in(['RA', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'])],
-            'grup' => ['required', 'string', 'max:255'],
-            'asal_kelas' => ['required', 'string', 'max:255'],
+            'grup' => ['nullable', 'string', 'max:255'],
             'tmt_masuk' => ['required', 'date'],
         ]);
 
         if ($validator->fails()) {
             return back()->withInput()->withErrors($validator)->with('reopen_tarik', [
                 'applicant_id' => $id,
-                'old' => $request->only(['nis', 'kelas', 'grup', 'asal_kelas', 'tmt_masuk']),
+                'old' => $request->only(['nis', 'kelas', 'grup', 'tmt_masuk']),
             ]);
         }
 
@@ -275,11 +274,14 @@ class SpmbController extends Controller
             return back()->withInput()->with('error', self::NOT_ELIGIBLE);
         }
 
+        $grup = trim((string) ($validated['grup'] ?? ''));
+        $grup = $grup === '' ? null : $grup;
+
         $data = array_merge($this->mappedStudent($applicant), [
             'nis' => $validated['nis'],
             'kelas' => $validated['kelas'],
-            'grup' => $validated['grup'],
-            'asal_kelas' => $validated['asal_kelas'],
+            'grup' => $grup,
+            'asal_kelas' => null,
             'tmt_masuk' => $validated['tmt_masuk'],
             'bulan_spp_terakhir' => date('Y-m-d', strtotime('-1 month', strtotime($validated['tmt_masuk']))),
         ]);

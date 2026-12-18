@@ -139,7 +139,6 @@ class SpmbTest extends TestCase
             'nis' => '20260001',
             'kelas' => '1',
             'grup' => 'A',
-            'asal_kelas' => 'TK A',
             'tmt_masuk' => '2026-07-01',
         ], $overrides);
     }
@@ -938,6 +937,112 @@ class SpmbTest extends TestCase
         return explode('</form>', $parts[1], 2)[0];
     }
 
+    private function tarikModalHtml(string $html): string
+    {
+        $start = strpos($html, 'id="tarikDataModal"');
+        $this->assertNotFalse($start, 'Tarik Data modal should render.');
+        $end = strpos($html, 'id="spmbConfirmModal"', $start);
+        $this->assertNotFalse($end, 'Confirmation modal should follow Tarik Data modal.');
+
+        return substr($html, $start, $end - $start);
+    }
+
+    public function test_tarik_modal_omits_asal_kelas_and_grup_is_optional(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([])),
+        ]);
+
+        $response = $this->actingAs($this->kasir())->get('/dashboard/spmb');
+
+        $response->assertOk();
+        $modal = $this->tarikModalHtml($response->getContent());
+        $this->assertStringNotContainsString('Asal Kelas', $modal);
+        $this->assertStringNotContainsString('asal_kelas', $modal);
+        $this->assertStringContainsString('id="tarik_grup"', $modal);
+        $this->assertMatchesRegularExpression('/<input[^>]*id="tarik_grup"[^>]*>/', $modal);
+        preg_match('/<input[^>]*id="tarik_grup"[^>]*>/', $modal, $grupInput);
+        $this->assertStringNotContainsString('required', $grupInput[0]);
+    }
+
+    public function test_tarik_modal_wires_nis_default_from_preview_and_keeps_it_editable(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([
+                $this->applicant([
+                    'id' => 5,
+                    'nama' => 'Aisyah',
+                    'payment_status' => 'paid',
+                    'nomor_pendaftaran' => 'SPMB-SD-2026-0007',
+                ]),
+            ])),
+        ]);
+
+        $response = $this->actingAs($this->kasir())->get('/dashboard/spmb');
+
+        $response->assertOk();
+        $content = $response->getContent();
+        $modal = $this->tarikModalHtml($content);
+        $this->assertStringContainsString('id="tarik_nis"', $modal);
+        $this->assertStringNotContainsString('tarik_nis" readonly', $modal);
+        $this->assertStringContainsString("document.getElementById('tarik_nis')", $content);
+        $this->assertStringContainsString('if (nisInput && !nisInput.value)', $content);
+        $this->assertStringContainsString('const nomor = data.nomor_pendaftaran;', $content);
+    }
+
+    public function test_preview_returns_null_nomor_pendaftaran_when_missing(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
+                'data' => $this->detailApplicant(['nomor_pendaftaran' => null]),
+            ]),
+        ]);
+
+        $response = $this->actingAs($this->kasir())->get('/dashboard/spmb/5/preview');
+
+        $response->assertOk();
+        $this->assertNull($response->json('nomor_pendaftaran'));
+    }
+
+    public function test_tarik_accepts_missing_empty_or_whitespace_grup_and_stores_null(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
+                'data' => $this->detailApplicant(['id' => 5]),
+            ]),
+            'https://spmb.test/api/spmb/v1/applicants/6' => Http::response([
+                'data' => $this->detailApplicant(['id' => 6]),
+            ]),
+            'https://spmb.test/api/spmb/v1/applicants/7' => Http::response([
+                'data' => $this->detailApplicant(['id' => 7]),
+            ]),
+        ]);
+
+        $cases = [
+            5 => ['nis' => '20260005', 'kelas' => '1', 'tmt_masuk' => '2026-07-01'],
+            6 => ['nis' => '20260006', 'kelas' => '1', 'grup' => '', 'tmt_masuk' => '2026-07-01'],
+            7 => ['nis' => '20260007', 'kelas' => '1', 'grup' => '   ', 'tmt_masuk' => '2026-07-01'],
+        ];
+
+        foreach ($cases as $id => $payload) {
+            $response = $this->actingAs($this->kasir())
+                ->from('/dashboard/spmb')
+                ->post("/dashboard/spmb/{$id}/tarik", $payload);
+
+            $response->assertRedirect('/dashboard/spmb');
+            $response->assertSessionHasNoErrors();
+            $response->assertSessionHas('success');
+            $this->assertDatabaseHas('siswa', [
+                'nis' => $payload['nis'],
+                'kelas' => '1',
+                'grup' => null,
+                'asal_kelas' => null,
+            ]);
+        }
+
+        $this->assertDatabaseCount('siswa', 3);
+    }
+
     private function filterFormHtml(string $html): string
     {
         $parts = explode('<form method="GET" action="'.route('spmb.index').'"', $html);
@@ -1352,7 +1457,7 @@ class SpmbTest extends TestCase
             'tahun_angkatan' => '2026',
             'kelas' => '1',
             'grup' => 'A',
-            'asal_kelas' => 'TK A',
+            'asal_kelas' => null,
             'asal_sekolah' => 'SD Negeri 1',
             'smasuk' => 1,
             'status' => 1,
@@ -1391,11 +1496,11 @@ class SpmbTest extends TestCase
                     'nis' => '20260001',
                     'kelas' => '13',
                     'grup' => 'A',
-                    'asal_kelas' => 'TK A',
                     'tmt_masuk' => '2026-07-01',
                 ];
         });
         $this->assertSame('20260001', session()->getOldInput('nis'));
+        $this->assertNull(session()->getOldInput('asal_kelas'));
 
         Http::assertNothingSent();
     }
@@ -1423,13 +1528,13 @@ class SpmbTest extends TestCase
         $response->assertOk();
         $response->assertSee('data-applicant-id="5"', false);
         $response->assertSee(
-            'const reopenTarik = {"applicant_id":5,"old":{"nis":"20260001","kelas":"1","grup":"A","asal_kelas":"TK A","tmt_masuk":"2026-99-99"}};',
+            'const reopenTarik = {"applicant_id":5,"old":{"nis":"20260001","kelas":"1","grup":"A","tmt_masuk":"2026-99-99"}};',
             false
         );
         $response->assertSee('value="20260001"', false);
         $response->assertSee('value="1" selected', false);
         $response->assertSee('value="A"', false);
-        $response->assertSee('value="TK A"', false);
+        $response->assertDontSee('TK A');
         $response->assertSee('value="2026-99-99"', false);
     }
 
