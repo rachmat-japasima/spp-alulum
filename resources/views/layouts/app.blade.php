@@ -72,8 +72,10 @@
                         return;
                     }
                     const collapsed = html.classList.contains('sidebar-collapsed');
+                    const label = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
                     desktopToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-                    desktopToggle.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
+                    desktopToggle.setAttribute('aria-label', label);
+                    desktopToggle.setAttribute('title', label);
                 }
 
                 syncDesktopToggle();

@@ -89,6 +89,7 @@ class SidebarLayoutTest extends TestCase
         $response->assertSee("localStorage.setItem(SIDEBAR_STORAGE_KEY", false);
         $response->assertSee("document.documentElement.classList.add('sidebar-collapsed')", false);
         $response->assertSee("desktopToggle.setAttribute('aria-expanded'", false);
+        $response->assertSee("desktopToggle.setAttribute('title', label)", false);
         $response->assertSee("window.matchMedia('(min-width: 1200px)')", false);
         $response->assertSee("body.classList.add('sidebar-drawer-open')", false);
         $response->assertSee("body.classList.remove('sidebar-drawer-open')", false);

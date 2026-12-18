@@ -793,6 +793,11 @@ body.sidebar-drawer-open .sidebar {
         top: 14px;
         right: -22px;
     }
+    html.sidebar-collapsed .sidebar-item {
+        width: 44px;
+        min-height: 44px;
+        height: 44px;
+    }
 }
 @media (min-width: 768px) {
     .nav {
