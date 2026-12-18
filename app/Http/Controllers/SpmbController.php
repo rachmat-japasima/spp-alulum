@@ -29,7 +29,10 @@ class SpmbController extends Controller
     public function index(Request $request, SpmbApiClient $client): View
     {
         $filters = array_filter(
-            $request->only(self::FILTERS),
+            array_map(
+                fn ($value) => is_scalar($value) ? (string) $value : null,
+                $request->only(self::FILTERS)
+            ),
             fn ($value) => $value !== null && $value !== ''
         );
 

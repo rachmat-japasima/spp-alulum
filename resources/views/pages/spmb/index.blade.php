@@ -105,12 +105,19 @@
 
             <div class="col-12">
                 @php
-                    $reportAcademicYear = old('academic_year', $reportAcademicYear ?? $filters['academic_year'] ?? '');
+                    $scalarOr = fn ($value, $default = '') => is_scalar($value) ? (string) $value : $default;
+                    $defaultReportYear = $scalarOr($reportAcademicYear ?? $filters['academic_year'] ?? '');
+                    $oldReportYear = old('academic_year', $defaultReportYear);
+                    $reportAcademicYear = $oldReportYear === null
+                        ? ''
+                        : $scalarOr($oldReportYear, $defaultReportYear);
                     $reportYears = $academicYears;
                     if ($reportAcademicYear !== '' && !in_array($reportAcademicYear, $reportYears, true)) {
                         array_unshift($reportYears, $reportAcademicYear);
                     }
-                    $reportUnit = old('unit', '');
+                    $reportUnit = $scalarOr(old('unit', ''));
+                    $reportPaidFrom = $scalarOr(old('paid_from', request('paid_from')));
+                    $reportPaidTo = $scalarOr(old('paid_to', request('paid_to')));
                 @endphp
                 <div class="statistics-card card mb-4">
                     <div class="card-body">
@@ -140,12 +147,12 @@
                             <div class="col-12 col-sm-6 col-lg-2">
                                 <label for="export_paid_from" class="form-label small mb-1">Tanggal Lunas Dari</label>
                                 <input type="date" name="paid_from" id="export_paid_from" class="form-control"
-                                    value="{{ old('paid_from', request('paid_from')) }}">
+                                    value="{{ $reportPaidFrom }}">
                             </div>
                             <div class="col-12 col-sm-6 col-lg-2">
                                 <label for="export_paid_to" class="form-label small mb-1">Tanggal Lunas Sampai</label>
                                 <input type="date" name="paid_to" id="export_paid_to" class="form-control"
-                                    value="{{ old('paid_to', request('paid_to')) }}">
+                                    value="{{ $reportPaidTo }}">
                             </div>
                             <div class="col-12 col-sm-auto">
                                 <button type="submit" class="btn btn-success btn-radius">Unduh CSV</button>
