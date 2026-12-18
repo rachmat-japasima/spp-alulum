@@ -3,7 +3,7 @@
         <a href="{{ route('dashboard') }}" class="sidebar-logo" aria-label="SPP Al Ulum Terpadu - Dashboard">
             <img src="{{ url('/assets/img/global/logo.png') }}" alt="SPP Al Ulum Terpadu"
                 class="sidebar-logo-img sidebar-logo-full">
-            <img src="{{ url('/assets/img/global/logo.svg') }}" alt=""
+            <img src="{{ url('/assets/img/global/logo-emblem.png') }}" alt=""
                 class="sidebar-logo-img sidebar-logo-emblem" aria-hidden="true">
         </a>
 
