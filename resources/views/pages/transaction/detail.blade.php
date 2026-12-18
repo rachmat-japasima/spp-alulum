@@ -25,6 +25,9 @@
                     </ul>
                 </div>
             @endif
+            @if (session('error'))
+                <div class="alert alert-danger">{{ session('error') }}</div>
+            @endif
             @if (Auth::user()->roles != 'User')
                 <div class="col-12">
                     <a href="{{ route('discount.create') }}" class="btn btn-pink btn-radius mb-3" data-bs-toggle="modal"
@@ -1068,6 +1071,7 @@
         </style>
     @endpush
 
+    @include('partials.daftar-biaya-warning-modal')
 
     @push('addon-scripts')
         <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
