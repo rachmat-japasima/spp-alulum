@@ -25,7 +25,7 @@
                   <h5 class="content-desc">
                       Pesan Broadcast 
                   </h5>
-                  <form method="post" action="{{ route('broadcast.all') }}">
+                  <form method="post" action="{{ url('/dashboard/broadcast/all') }}">
                     @csrf
                     <input type="hidden" name="id" value="1" required>
                     <div class="mb-3 row">
@@ -67,7 +67,7 @@
                   <h5 class="content-desc">
                       Pesan Broadcast Spesifik Nomor
                   </h5>
-                  <form method="post" action="{{ route('broadcast.store') }}">
+                  <form method="post" action="{{ url('/dashboard/broadcast') }}">
                     @csrf
                     <input type="hidden" name="id" value="1" required>
                     <div class="mb-3 row">

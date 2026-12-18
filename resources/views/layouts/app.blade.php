@@ -84,6 +84,66 @@
 
                 syncDesktopToggle();
 
+                const sidebarScroll = sidebar.querySelector('.sidebar-scroll');
+                const sidebarItems = sidebar.querySelectorAll('.sidebar-item');
+                const SIDEBAR_TOOLTIP_SUPPRESSED = 'sidebar-tooltip-suppressed';
+
+                function positionSidebarTooltip(item) {
+                    if (!html.classList.contains('sidebar-collapsed') || !desktopQuery.matches) {
+                        return;
+                    }
+                    const label = item.querySelector(':scope > span');
+                    if (!label) {
+                        return;
+                    }
+                    const rect = item.getBoundingClientRect();
+                    label.style.top = (rect.top + rect.height / 2) + 'px';
+                    label.style.left = (rect.right + 12) + 'px';
+                    const scrollRect = sidebarScroll
+                        ? sidebarScroll.getBoundingClientRect()
+                        : { top: 0, bottom: window.innerHeight };
+                    const viewportTop = Math.max(0, scrollRect.top);
+                    const viewportBottom = Math.min(window.innerHeight, scrollRect.bottom);
+                    item.classList.toggle(
+                        SIDEBAR_TOOLTIP_SUPPRESSED,
+                        rect.bottom <= viewportTop || rect.top >= viewportBottom
+                    );
+                }
+
+                function repositionSidebarTooltips() {
+                    if (!html.classList.contains('sidebar-collapsed') || !desktopQuery.matches) {
+                        sidebarItems.forEach(function (item) {
+                            item.classList.remove(SIDEBAR_TOOLTIP_SUPPRESSED);
+                        });
+                        return;
+                    }
+                    sidebarItems.forEach(function (item) {
+                        if (item.matches(':hover') || item.matches(':focus-visible')) {
+                            positionSidebarTooltip(item);
+                        } else {
+                            item.classList.remove(SIDEBAR_TOOLTIP_SUPPRESSED);
+                        }
+                    });
+                }
+
+                sidebarItems.forEach(function (item) {
+                    item.addEventListener('pointerenter', function (event) {
+                        if (event.pointerType === 'touch') {
+                            return;
+                        }
+                        positionSidebarTooltip(item);
+                    });
+                    item.addEventListener('focusin', function () {
+                        positionSidebarTooltip(item);
+                    });
+                });
+
+                if (sidebarScroll) {
+                    sidebarScroll.addEventListener('scroll', repositionSidebarTooltips, { passive: true });
+                }
+                window.addEventListener('scroll', repositionSidebarTooltips, { passive: true });
+                window.addEventListener('resize', repositionSidebarTooltips);
+
                 if (desktopToggle) {
                     desktopToggle.addEventListener('click', function () {
                         const collapsed = html.classList.toggle('sidebar-collapsed');
@@ -91,6 +151,7 @@
                             localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? '1' : '0');
                         } catch (e) {}
                         syncDesktopToggle();
+                        repositionSidebarTooltips();
                     });
                 }
 
@@ -183,6 +244,7 @@
                     if (event.matches) {
                         closeDrawer(false);
                     }
+                    repositionSidebarTooltips();
                 });
             })();
         </script>

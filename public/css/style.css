@@ -758,9 +758,6 @@ body.sidebar-drawer-open .sidebar {
     html.sidebar-collapsed .sidebar-item svg {
         margin-right: 0;
     }
-    html.sidebar-collapsed .sidebar-item span {
-        display: none;
-    }
     html.sidebar-collapsed .sidebar-footer {
         padding: 10px 8px;
     }
@@ -774,6 +771,33 @@ body.sidebar-drawer-open .sidebar {
     html.sidebar-collapsed .sidebar-logout {
         justify-content: center;
     }
+    html.sidebar-collapsed .sidebar-item > span {
+        position: fixed;
+        top: 0;
+        left: calc(var(--sidebar-collapsed-width) + 12px);
+        transform: translateY(-50%);
+        display: block;
+        width: auto;
+        height: auto;
+        margin: 0;
+        padding: 6px 10px;
+        border-radius: 8px;
+        background: #121f3e;
+        color: #fff;
+        font-weight: 500;
+        font-size: 13px;
+        line-height: 18px;
+        white-space: nowrap;
+        box-shadow: 0 4px 12px rgba(18, 31, 62, 0.18);
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        z-index: 1002;
+    }
+    html.sidebar-collapsed .sidebar-item:focus-visible:not(.sidebar-tooltip-suppressed) > span {
+        opacity: 1;
+        visibility: visible;
+    }
     .nav {
         padding: 50px 64px 24px 24px;
     }
@@ -785,6 +809,12 @@ body.sidebar-drawer-open .sidebar {
     }
     .statistics-card {
         margin-bottom: 10px;
+    }
+}
+@media (min-width: 1200px) and (hover: hover) and (pointer: fine) {
+    html.sidebar-collapsed .sidebar-item:hover:not(.sidebar-tooltip-suppressed) > span {
+        opacity: 1;
+        visibility: visible;
     }
 }
 @media (min-width: 1200px) and (pointer: coarse), (min-width: 1200px) and (hover: none) {

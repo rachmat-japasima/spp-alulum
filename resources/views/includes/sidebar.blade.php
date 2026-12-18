@@ -359,18 +359,6 @@
         <h5 class="sidebar-title">Others</h5>
 
         @if (Auth::user()->roles == 'Super Admin' || Auth::user()->roles == 'Admin')
-            <a href="{{ route('broadcast.index') }}"
-                class="sidebar-item {{ request()->is('dashboard/broadcast*') ? 'active' : '' }}"
-                aria-label="Pesan Broadcast" title="Pesan Broadcast">
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
-                    fill="none" stroke="#ABB3C4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-                    class="feather feather-message-square">
-                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-                </svg>
-
-                <span>Pesan Broadcast</span>
-            </a>
-
             <a href="{{ route('settings.index') }}"
                 class="sidebar-item {{ request()->is('dashboard/settings*') ? 'active' : '' }}"
                 aria-label="Settings" title="Settings">

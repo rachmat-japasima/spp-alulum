@@ -97,6 +97,18 @@ class SidebarLayoutTest extends TestCase
         $response->assertSee("body.classList.add('sidebar-drawer-open')", false);
         $response->assertSee("body.classList.remove('sidebar-drawer-open')", false);
         $response->assertSee("event.key === 'Escape'", false);
+        $response->assertSee("const label = item.querySelector(':scope > span');", false);
+        $response->assertSee("const rect = item.getBoundingClientRect();", false);
+        $response->assertSee("label.style.top = (rect.top + rect.height / 2) + 'px';", false);
+        $response->assertSee("label.style.left = (rect.right + 12) + 'px';", false);
+        $response->assertSee("item.addEventListener('pointerenter'", false);
+        $response->assertSee("item.addEventListener('focusin'", false);
+        $response->assertSee("const SIDEBAR_TOOLTIP_SUPPRESSED = 'sidebar-tooltip-suppressed';", false);
+        $response->assertSee("sidebarScroll.addEventListener('scroll', repositionSidebarTooltips", false);
+        $response->assertSee("window.addEventListener('scroll', repositionSidebarTooltips", false);
+        $response->assertSee("window.addEventListener('resize', repositionSidebarTooltips)", false);
+        $response->assertSee("item.matches(':hover') || item.matches(':focus-visible')", false);
+        $response->assertSee("rect.bottom <= viewportTop || rect.top >= viewportBottom", false);
         $response->assertSee('class="app-main"', false);
         $response->assertSee('class="sidebar-backdrop"', false);
         $response->assertDontSee('col-navbar', false);
@@ -172,7 +184,87 @@ class SidebarLayoutTest extends TestCase
                 '/html\.sidebar-collapsed \.sidebar-logo-emblem \{[^}]*max-height: 32px;[^}]*object-fit: contain;/s',
                 $source
             );
+
+            $this->assertStringContainsString('html.sidebar-collapsed .sidebar-item > span {', $source);
+            $this->assertStringContainsString('position: fixed;', $source);
+            $this->assertStringContainsString('top: 0;', $source);
+            $this->assertStringContainsString('left: calc(var(--sidebar-collapsed-width) + 12px);', $source);
+            $this->assertStringContainsString('transform: translateY(-50%);', $source);
+            $this->assertStringContainsString('visibility: hidden;', $source);
+            $this->assertStringNotContainsString('top: auto;', $source);
+            $this->assertStringContainsString(
+                'html.sidebar-collapsed .sidebar-item:focus-visible:not(.sidebar-tooltip-suppressed) > span {',
+                $source
+            );
+            $this->assertStringContainsString(
+                '@media (min-width: 1200px) and (hover: hover) and (pointer: fine) {',
+                $source
+            );
+            $this->assertStringContainsString(
+                'html.sidebar-collapsed .sidebar-item:hover:not(.sidebar-tooltip-suppressed) > span {',
+                $source
+            );
+            $this->assertMatchesRegularExpression(
+                '/@media \(min-width: 1200px\) and \(hover: hover\) and \(pointer: fine\) \{[^}]*\{[^}]*opacity: 1;[^}]*visibility: visible;/s',
+                $source
+            );
         }
+    }
+
+    public function test_sidebar_items_reuse_existing_label_spans_for_collapsed_tooltips(): void
+    {
+        $response = $this->actingAs($this->user())->get('/_sidebar-test');
+        $response->assertOk();
+
+        $dom = new \DOMDocument();
+        libxml_use_internal_errors(true);
+        $dom->loadHTML($response->getContent());
+        libxml_clear_errors();
+
+        $xpath = new \DOMXPath($dom);
+        $items = $xpath->query(
+            '//*[contains(concat(" ", normalize-space(@class), " "), " sidebar-item ")]'
+        );
+
+        $this->assertGreaterThan(0, $items->length);
+
+        foreach ($items as $item) {
+            $label = trim($item->getAttribute('aria-label'));
+            $this->assertNotSame('', $label, 'Sidebar item must expose an accessible label.');
+            $this->assertSame($label, trim($item->getAttribute('title')), 'Sidebar item title must match its label.');
+
+            $labels = $xpath->query('./span', $item);
+            $this->assertSame(1, $labels->length, 'Sidebar item must contain exactly one label span.');
+            $this->assertSame($label, trim($labels->item(0)->textContent));
+        }
+    }
+
+    public function test_broadcast_sidebar_entry_is_removed_and_routes_are_disabled(): void
+    {
+        foreach (['Admin', 'Super Admin', 'User'] as $role) {
+            $response = $this->actingAs($this->user($role))->get('/_sidebar-test');
+            $response->assertOk();
+            $response->assertDontSee('Pesan Broadcast');
+            $response->assertDontSee('dashboard/broadcast');
+        }
+
+        foreach ([
+            'broadcast.index',
+            'broadcast.store',
+            'broadcast.all',
+            'broadcast.create',
+            'broadcast.show',
+            'broadcast.edit',
+            'broadcast.update',
+            'broadcast.destroy',
+        ] as $routeName) {
+            $this->assertFalse(Route::has($routeName), "Route {$routeName} should not be registered.");
+        }
+
+        $admin = $this->user('Admin');
+        $this->actingAs($admin)->get('/dashboard/broadcast')->assertNotFound();
+        $this->actingAs($admin)->post('/dashboard/broadcast')->assertNotFound();
+        $this->actingAs($admin)->post('/dashboard/broadcast/all')->assertNotFound();
     }
 
     public function test_app_and_guest_layouts_link_favicon_assets_that_exist(): void
