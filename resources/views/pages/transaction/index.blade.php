@@ -39,8 +39,8 @@
                                         <option></option>
                                         @foreach ($data as $item)
                                             <option value="{{ $item->id }}"
-                                                data-tahun-angkatan="{{ $item->tahun_angkatan }}"
-                                                data-daftar-biaya-tersedia="{{ in_array((string) $item->tahun_angkatan, $feeYears ?? [], true) ? '1' : '0' }}">
+                                                data-tahun-angkatan="{{ trim((string) $item->tahun_angkatan) }}"
+                                                data-daftar-biaya-tersedia="{{ in_array(trim((string) $item->tahun_angkatan), $feeYears ?? [], true) ? '1' : '0' }}">
                                                 {{ $item->nis }} - {{ $item->nama }}</option>
                                         @endforeach
                                     </select>

@@ -45,17 +45,20 @@ class TransactionController extends Controller
         $data = Student::Where('status', 1)
             ->get();
 
-        $feeYears = Fee::query()
+        return view('pages.transaction.index', ([
+            'data' => $data,
+            'feeYears' => $this->feeYears(),
+        ]));
+    }
+
+    private function feeYears(): array
+    {
+        return Fee::query()
             ->pluck('tahun_angkatan')
-            ->map(fn ($year) => (string) $year)
+            ->map(fn ($year) => trim((string) $year))
             ->unique()
             ->values()
             ->all();
-
-        return view('pages.transaction.index', ([
-            'data' => $data,
-            'feeYears' => $feeYears,
-        ]));
     }
 
     /**
@@ -161,7 +164,8 @@ class TransactionController extends Controller
             'totalTransaksi' => $totalTransaksi,
             'months' => $listMonths,
             'transactionId' => $transactionId,
-            'devFeeStatus' => $devFeeStatus
+            'devFeeStatus' => $devFeeStatus,
+            'feeYears' => $this->feeYears()
         ]));
     }
 
@@ -171,9 +175,18 @@ class TransactionController extends Controller
      * @param  \App\Models\Transaction  $transaction
      * @return \Illuminate\Http\Response
      */
-    public function show(string $id): View
+    public function show(string $id): View|RedirectResponse
     {
         $data = Student::findOrFail($id);
+        $guardWarning = DaftarBiayaGuard::warning($data);
+        if ($guardWarning !== null) {
+            return redirect()
+                ->route('transactions.index')
+                ->withInput()
+                ->with('error', $guardWarning['message'])
+                ->with('daftar_biaya_missing', $guardWarning);
+        }
+
         $discountStudent = DiscountStudent::whereBelongsTo($data)->where('status', 'Active')->get();
         $list_siswa = Student::Where('status', 1)->get();
         $schoolFeeAmount = Fee::where('tahun_angkatan', $data->tahun_angkatan)->first();
@@ -250,7 +263,8 @@ class TransactionController extends Controller
             'totalTransaksi' => $totalTransaksi,
             'months' => $listMonths,
             'transactionId' => $transactionId,
-            'devFeeStatus' => $devFeeStatus
+            'devFeeStatus' => $devFeeStatus,
+            'feeYears' => $this->feeYears()
         ]));
     }
 
@@ -552,7 +566,8 @@ class TransactionController extends Controller
         $student = Student::findOrFail($request->student_id);
         $guardWarning = DaftarBiayaGuard::warning($student);
         if ($guardWarning !== null) {
-            return back()
+            return redirect()
+                ->route('transactions.index')
                 ->withInput()
                 ->with('error', $guardWarning['message'])
                 ->with('daftar_biaya_missing', $guardWarning);

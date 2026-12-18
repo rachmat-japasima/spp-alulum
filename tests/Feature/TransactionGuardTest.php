@@ -362,6 +362,7 @@ class TransactionGuardTest extends TestCase
     public function test_store_with_daftar_biaya_opens_detail_and_selector_embeds_year_attributes(): void
     {
         $student = $this->student();
+        $this->student(['nis' => '20270001', 'nama' => 'Citra', 'tahun_angkatan' => '2027']);
         $this->fee('2026');
 
         $index = $this->actingAs($this->kasir())->get('/dashboard/transactions');
@@ -369,6 +370,8 @@ class TransactionGuardTest extends TestCase
         $index->assertOk();
         $index->assertSee('data-tahun-angkatan="2026"', false);
         $index->assertSee('data-daftar-biaya-tersedia="1"', false);
+        $index->assertSee('data-tahun-angkatan="2027"', false);
+        $index->assertSee('data-daftar-biaya-tersedia="0"', false);
         $index->assertSee('id="daftarBiayaWarningModal"', false);
 
         $response = $this->actingAs($this->kasir())
@@ -377,6 +380,84 @@ class TransactionGuardTest extends TestCase
         $response->assertOk();
         $response->assertSee('Detail Transaksi Pembayaran');
         $response->assertSee('Aisyah');
+        $response->assertSee('data-tahun-angkatan="2026"', false);
+        $response->assertSee('data-daftar-biaya-tersedia="1"', false);
+        $response->assertSee('data-tahun-angkatan="2027"', false);
+        $response->assertSee('data-daftar-biaya-tersedia="0"', false);
+        $response->assertSee("option.attr('data-daftar-biaya-tersedia') === '0'", false);
+        $response->assertSee("window.showDaftarBiayaWarning(option.attr('data-tahun-angkatan')", false);
+
+        $show = $this->actingAs($this->kasir())->get(route('transactions.show', $student->id));
+        $show->assertOk();
+        $show->assertSee('Aisyah');
+    }
+
+    public function test_index_trims_tahun_angkatan_when_checking_daftar_biaya_availability(): void
+    {
+        $this->student(['nis' => '20260002', 'nama' => 'Dewi', 'tahun_angkatan' => ' 2026 ']);
+        $this->fee('2026');
+
+        $response = $this->actingAs($this->kasir())->get('/dashboard/transactions');
+
+        $response->assertOk();
+        $response->assertSee('data-tahun-angkatan="2026"', false);
+        $response->assertSee('data-daftar-biaya-tersedia="1"', false);
+    }
+
+    public function test_show_without_daftar_biaya_redirects_to_index_with_warning(): void
+    {
+        $student = $this->student();
+        $this->fee('2025');
+
+        $response = $this->actingAs($this->kasir())
+            ->get(route('transactions.show', $student->id));
+
+        $response->assertRedirect(route('transactions.index'));
+        $response->assertSessionHas('error', function ($message) {
+            return str_contains($message, 'Daftar Biaya untuk Tahun Angkatan 2026 belum tersedia');
+        });
+        $response->assertSessionHas('daftar_biaya_missing', function ($warning) {
+            return ($warning['tahun_angkatan'] ?? null) === '2026'
+                && ($warning['manage_url'] ?? null) === route('fees.index');
+        });
+        $response->assertStatus(302);
+    }
+
+    public function test_show_without_daftar_biaya_redirect_page_renders_warning_modal(): void
+    {
+        $student = $this->student();
+
+        $response = $this->actingAs($this->kasir())
+            ->followingRedirects()
+            ->get(route('transactions.show', $student->id));
+
+        $response->assertOk();
+        $response->assertSee('id="daftarBiayaWarningModal"', false);
+        $response->assertSee('Daftar Biaya untuk Tahun Angkatan 2026 belum tersedia');
+        $response->assertSee(route('fees.index'), false);
+        $response->assertSee('Buka Daftar Biaya');
+        $response->assertSee('Tutup');
+    }
+
+    public function test_pay_from_detail_page_without_daftar_biaya_redirects_to_index_without_writes(): void
+    {
+        $student = $this->student();
+        $this->fee('2025');
+
+        $response = $this->actingAs($this->kasir())
+            ->from(route('transactions.show', $student->id))
+            ->post('/dashboard/transactions/pay', $this->payPayload($student));
+
+        $response->assertRedirect(route('transactions.index'));
+        $response->assertSessionHas('error', function ($message) {
+            return str_contains($message, 'Daftar Biaya untuk Tahun Angkatan 2026 belum tersedia');
+        });
+        $response->assertSessionHas('daftar_biaya_missing', function ($warning) {
+            return ($warning['tahun_angkatan'] ?? null) === '2026'
+                && ($warning['manage_url'] ?? null) === route('fees.index');
+        });
+        $this->assertDatabaseCount('transaksi', 0);
+        $this->assertDatabaseCount('transaksi_uang_sekolah', 0);
     }
 
     public function test_index_marks_student_without_matching_daftar_biaya_as_unavailable(): void

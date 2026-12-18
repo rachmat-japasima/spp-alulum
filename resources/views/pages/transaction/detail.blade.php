@@ -50,6 +50,8 @@
                                     <option></option>
                                     @foreach ($list_siswa as $item)
                                         <option value="{{ $item->id }}"
+                                            data-tahun-angkatan="{{ trim((string) $item->tahun_angkatan) }}"
+                                            data-daftar-biaya-tersedia="{{ in_array(trim((string) $item->tahun_angkatan), $feeYears ?? [], true) ? '1' : '0' }}"
                                             {{ $data->id == $item->id ? 'selected' : '' }}>{{ $item->nis }} -
                                             {{ $item->nama }}</option>
                                     @endforeach
@@ -1112,6 +1114,13 @@
                 });
 
                 $('#id').change(function() {
+                    const option = $(this).find('option:selected');
+                    if (option.attr('data-daftar-biaya-tersedia') === '0') {
+                        if (window.showDaftarBiayaWarning) {
+                            window.showDaftarBiayaWarning(option.attr('data-tahun-angkatan') || '');
+                        }
+                        return;
+                    }
                     $('#selectForm').submit();
                 });
 
