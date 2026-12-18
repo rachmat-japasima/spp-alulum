@@ -97,6 +97,18 @@ class SidebarLayoutTest extends TestCase
         $response->assertSee("body.classList.add('sidebar-drawer-open')", false);
         $response->assertSee("body.classList.remove('sidebar-drawer-open')", false);
         $response->assertSee("event.key === 'Escape'", false);
+        $response->assertSee("const label = item.querySelector(':scope > span');", false);
+        $response->assertSee("const rect = item.getBoundingClientRect();", false);
+        $response->assertSee("label.style.top = (rect.top + rect.height / 2) + 'px';", false);
+        $response->assertSee("label.style.left = (rect.right + 12) + 'px';", false);
+        $response->assertSee("item.addEventListener('pointerenter'", false);
+        $response->assertSee("item.addEventListener('focusin'", false);
+        $response->assertSee("const SIDEBAR_TOOLTIP_SUPPRESSED = 'sidebar-tooltip-suppressed';", false);
+        $response->assertSee("sidebarScroll.addEventListener('scroll', repositionSidebarTooltips", false);
+        $response->assertSee("window.addEventListener('scroll', repositionSidebarTooltips", false);
+        $response->assertSee("window.addEventListener('resize', repositionSidebarTooltips)", false);
+        $response->assertSee("item.matches(':hover') || item.matches(':focus-visible')", false);
+        $response->assertSee("rect.bottom <= viewportTop || rect.top >= viewportBottom", false);
         $response->assertSee('class="app-main"', false);
         $response->assertSee('class="sidebar-backdrop"', false);
         $response->assertDontSee('col-navbar', false);
@@ -175,15 +187,23 @@ class SidebarLayoutTest extends TestCase
 
             $this->assertStringContainsString('html.sidebar-collapsed .sidebar-item > span {', $source);
             $this->assertStringContainsString('position: fixed;', $source);
-            $this->assertStringContainsString('top: auto;', $source);
+            $this->assertStringContainsString('top: 0;', $source);
             $this->assertStringContainsString('left: calc(var(--sidebar-collapsed-width) + 12px);', $source);
+            $this->assertStringContainsString('transform: translateY(-50%);', $source);
             $this->assertStringContainsString('visibility: hidden;', $source);
-            $this->assertStringContainsString('html.sidebar-collapsed .sidebar-item:focus-visible > span {', $source);
+            $this->assertStringNotContainsString('top: auto;', $source);
+            $this->assertStringContainsString(
+                'html.sidebar-collapsed .sidebar-item:focus-visible:not(.sidebar-tooltip-suppressed) > span {',
+                $source
+            );
             $this->assertStringContainsString(
                 '@media (min-width: 1200px) and (hover: hover) and (pointer: fine) {',
                 $source
             );
-            $this->assertStringContainsString('html.sidebar-collapsed .sidebar-item:hover > span {', $source);
+            $this->assertStringContainsString(
+                'html.sidebar-collapsed .sidebar-item:hover:not(.sidebar-tooltip-suppressed) > span {',
+                $source
+            );
             $this->assertMatchesRegularExpression(
                 '/@media \(min-width: 1200px\) and \(hover: hover\) and \(pointer: fine\) \{[^}]*\{[^}]*opacity: 1;[^}]*visibility: visible;/s',
                 $source

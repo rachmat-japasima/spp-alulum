@@ -773,8 +773,9 @@ body.sidebar-drawer-open .sidebar {
     }
     html.sidebar-collapsed .sidebar-item > span {
         position: fixed;
-        top: auto;
+        top: 0;
         left: calc(var(--sidebar-collapsed-width) + 12px);
+        transform: translateY(-50%);
         display: block;
         width: auto;
         height: auto;
@@ -793,7 +794,7 @@ body.sidebar-drawer-open .sidebar {
         pointer-events: none;
         z-index: 1002;
     }
-    html.sidebar-collapsed .sidebar-item:focus-visible > span {
+    html.sidebar-collapsed .sidebar-item:focus-visible:not(.sidebar-tooltip-suppressed) > span {
         opacity: 1;
         visibility: visible;
     }
@@ -811,7 +812,7 @@ body.sidebar-drawer-open .sidebar {
     }
 }
 @media (min-width: 1200px) and (hover: hover) and (pointer: fine) {
-    html.sidebar-collapsed .sidebar-item:hover > span {
+    html.sidebar-collapsed .sidebar-item:hover:not(.sidebar-tooltip-suppressed) > span {
         opacity: 1;
         visibility: visible;
     }
