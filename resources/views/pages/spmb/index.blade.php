@@ -692,6 +692,8 @@
                     return;
                 }
                 let requestSeq = 0;
+                let tarikModalShown = false;
+                let pendingTahunAjaranWarning = null;
 
                 const setText = function(id, value) {
                     const element = document.getElementById(id);
@@ -724,6 +726,38 @@
                         nisInput.value = (nomor === null || nomor === undefined) ? '' : String(nomor);
                     }
                 };
+
+                const hideTarikAndShowWarning = function(payload) {
+                    if (typeof bootstrap === 'undefined' || !bootstrap.Modal) {
+                        showTahunAjaranWarning(payload);
+                        return;
+                    }
+                    const modalInstance = bootstrap.Modal.getInstance(modalEl) ||
+                        new bootstrap.Modal(modalEl);
+                    const onHidden = function() {
+                        modalEl.removeEventListener('hidden.bs.modal', onHidden);
+                        showTahunAjaranWarning(payload);
+                    };
+                    modalEl.addEventListener('hidden.bs.modal', onHidden);
+                    modalInstance.hide();
+                };
+
+                const queueTahunAjaranWarning = function(payload) {
+                    if (tarikModalShown && modalEl.classList.contains('show')) {
+                        hideTarikAndShowWarning(payload);
+                        return;
+                    }
+                    pendingTahunAjaranWarning = payload;
+                };
+
+                modalEl.addEventListener('shown.bs.modal', function() {
+                    tarikModalShown = true;
+                    if (pendingTahunAjaranWarning) {
+                        const payload = pendingTahunAjaranWarning;
+                        pendingTahunAjaranWarning = null;
+                        hideTarikAndShowWarning(payload);
+                    }
+                });
 
                 modalEl.addEventListener('show.bs.modal', function(event) {
                     const button = event.relatedTarget;
@@ -767,24 +801,8 @@
                                 return;
                             }
                             if (data && data.__tahunAjaranMissing) {
-                                loading.classList.add('d-none');
-                                errorBox.classList.add('d-none');
-                                content.classList.add('d-none');
                                 submit.disabled = true;
-                                const payload = data.__tahunAjaranMissing;
-                                if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
-                                    const modalInstance = bootstrap.Modal.getInstance(modalEl);
-                                    if (modalInstance) {
-                                        const onHidden = function() {
-                                            modalEl.removeEventListener('hidden.bs.modal', onHidden);
-                                            showTahunAjaranWarning(payload);
-                                        };
-                                        modalEl.addEventListener('hidden.bs.modal', onHidden);
-                                        modalInstance.hide();
-                                        return;
-                                    }
-                                }
-                                showTahunAjaranWarning(payload);
+                                queueTahunAjaranWarning(data.__tahunAjaranMissing);
                                 return;
                             }
                             fillPreview(data);
@@ -804,6 +822,8 @@
 
                 modalEl.addEventListener('hidden.bs.modal', function() {
                     requestSeq++;
+                    tarikModalShown = false;
+                    pendingTahunAjaranWarning = null;
                 });
 
                 if (tahunAjaranMissing) {
