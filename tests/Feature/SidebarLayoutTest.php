@@ -172,6 +172,50 @@ class SidebarLayoutTest extends TestCase
                 '/html\.sidebar-collapsed \.sidebar-logo-emblem \{[^}]*max-height: 32px;[^}]*object-fit: contain;/s',
                 $source
             );
+
+            $this->assertStringContainsString('html.sidebar-collapsed .sidebar-item > span {', $source);
+            $this->assertStringContainsString('position: fixed;', $source);
+            $this->assertStringContainsString('top: auto;', $source);
+            $this->assertStringContainsString('left: calc(var(--sidebar-collapsed-width) + 12px);', $source);
+            $this->assertStringContainsString('visibility: hidden;', $source);
+            $this->assertStringContainsString('html.sidebar-collapsed .sidebar-item:focus-visible > span {', $source);
+            $this->assertStringContainsString(
+                '@media (min-width: 1200px) and (hover: hover) and (pointer: fine) {',
+                $source
+            );
+            $this->assertStringContainsString('html.sidebar-collapsed .sidebar-item:hover > span {', $source);
+            $this->assertMatchesRegularExpression(
+                '/@media \(min-width: 1200px\) and \(hover: hover\) and \(pointer: fine\) \{[^}]*\{[^}]*opacity: 1;[^}]*visibility: visible;/s',
+                $source
+            );
+        }
+    }
+
+    public function test_sidebar_items_reuse_existing_label_spans_for_collapsed_tooltips(): void
+    {
+        $response = $this->actingAs($this->user())->get('/_sidebar-test');
+        $response->assertOk();
+
+        $dom = new \DOMDocument();
+        libxml_use_internal_errors(true);
+        $dom->loadHTML($response->getContent());
+        libxml_clear_errors();
+
+        $xpath = new \DOMXPath($dom);
+        $items = $xpath->query(
+            '//*[contains(concat(" ", normalize-space(@class), " "), " sidebar-item ")]'
+        );
+
+        $this->assertGreaterThan(0, $items->length);
+
+        foreach ($items as $item) {
+            $label = trim($item->getAttribute('aria-label'));
+            $this->assertNotSame('', $label, 'Sidebar item must expose an accessible label.');
+            $this->assertSame($label, trim($item->getAttribute('title')), 'Sidebar item title must match its label.');
+
+            $labels = $xpath->query('./span', $item);
+            $this->assertSame(1, $labels->length, 'Sidebar item must contain exactly one label span.');
+            $this->assertSame($label, trim($labels->item(0)->textContent));
         }
     }
 
