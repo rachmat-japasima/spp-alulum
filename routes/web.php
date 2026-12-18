@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Controllers\BroadcastController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DiscountController;
 use App\Http\Controllers\ProfileController;
@@ -107,9 +106,6 @@ Route::prefix('dashboard')
         Route::get('/spmb/{id}/preview', [SpmbController::class, 'preview'])->whereNumber('id')->name('spmb.preview');
         Route::post('/spmb/{id}/tarik', [SpmbController::class, 'tarik'])->whereNumber('id')->name('spmb.tarik');
 
-        // broadcast
-        Route::post('/broadcast/all', [BroadcastController::class, 'all'])->name('broadcast.all');
-
         // Resource routing
         Route::resources([
             'students' => StudentController::class,
@@ -118,7 +114,6 @@ Route::prefix('dashboard')
             'schoolYears' => SchoolYearController::class,
             'transactions' => TransactionController::class,
             'settings' => SettingController::class,
-            'broadcast' => BroadcastController::class,
         ]);
     });
 require __DIR__ . '/auth.php';

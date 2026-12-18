@@ -219,6 +219,34 @@ class SidebarLayoutTest extends TestCase
         }
     }
 
+    public function test_broadcast_sidebar_entry_is_removed_and_routes_are_disabled(): void
+    {
+        foreach (['Admin', 'Super Admin', 'User'] as $role) {
+            $response = $this->actingAs($this->user($role))->get('/_sidebar-test');
+            $response->assertOk();
+            $response->assertDontSee('Pesan Broadcast');
+            $response->assertDontSee('dashboard/broadcast');
+        }
+
+        foreach ([
+            'broadcast.index',
+            'broadcast.store',
+            'broadcast.all',
+            'broadcast.create',
+            'broadcast.show',
+            'broadcast.edit',
+            'broadcast.update',
+            'broadcast.destroy',
+        ] as $routeName) {
+            $this->assertFalse(Route::has($routeName), "Route {$routeName} should not be registered.");
+        }
+
+        $admin = $this->user('Admin');
+        $this->actingAs($admin)->get('/dashboard/broadcast')->assertNotFound();
+        $this->actingAs($admin)->post('/dashboard/broadcast')->assertNotFound();
+        $this->actingAs($admin)->post('/dashboard/broadcast/all')->assertNotFound();
+    }
+
     public function test_app_and_guest_layouts_link_favicon_assets_that_exist(): void
     {
         $response = $this->actingAs($this->user())->get('/_sidebar-test');
