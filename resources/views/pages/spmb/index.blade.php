@@ -533,10 +533,62 @@
         </div>
     </div>
 
+    <div class="modal fade" id="tahunAjaranWarningModal" tabindex="-1"
+        aria-labelledby="tahunAjaranWarningModalLabel" aria-hidden="true"
+        data-tahun-ajaran-warning="1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="tahunAjaranWarningModalLabel">
+                        {{ session('tahun_ajaran_missing.title') ?? 'Tahun Ajaran Belum Tersedia' }}
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-0" id="tahunAjaranWarningMessage">
+                        {{ session('tahun_ajaran_missing.message') ?? '' }}
+                    </p>
+                </div>
+                <div class="modal-footer">
+                    <a href="{{ session('tahun_ajaran_missing.manage_url') ?? route('schoolYears.index') }}"
+                        id="tahunAjaranWarningLink" class="btn btn-primary">Buka Tahun Ajaran</a>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     @push('addon-scripts')
         <script>
             document.addEventListener('DOMContentLoaded', function() {
                 const reopenTarik = @json(session('reopen_tarik'));
+                const tahunAjaranMissing = @json(session('tahun_ajaran_missing'));
+
+                const tahunAjaranWarningEl = document.getElementById('tahunAjaranWarningModal');
+                const tahunAjaranWarningTitle = document.getElementById('tahunAjaranWarningModalLabel');
+                const tahunAjaranWarningMessage = document.getElementById('tahunAjaranWarningMessage');
+                const tahunAjaranWarningLink = document.getElementById('tahunAjaranWarningLink');
+                const showTahunAjaranWarning = function(payload) {
+                    if (!tahunAjaranWarningEl || !payload) {
+                        return false;
+                    }
+                    if (tahunAjaranWarningTitle && payload.title) {
+                        tahunAjaranWarningTitle.textContent = payload.title;
+                    }
+                    if (tahunAjaranWarningMessage) {
+                        tahunAjaranWarningMessage.textContent = payload.message || '';
+                    }
+                    if (tahunAjaranWarningLink && payload.manage_url) {
+                        tahunAjaranWarningLink.href = payload.manage_url;
+                    }
+                    if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+                        const warningModal = bootstrap.Modal.getInstance(tahunAjaranWarningEl) ||
+                            new bootstrap.Modal(tahunAjaranWarningEl);
+                        warningModal.show();
+                        return true;
+                    }
+                    return false;
+                };
 
                 document.querySelectorAll('form[data-single-submit]').forEach(function(form) {
                     form.addEventListener('submit', function(event) {
@@ -700,6 +752,11 @@
                                 return {};
                             });
                             if (!response.ok) {
+                                if (data.code === 'tahun_ajaran_missing') {
+                                    return {
+                                        __tahunAjaranMissing: data
+                                    };
+                                }
                                 throw new Error(data.message || data.error ||
                                     'Gagal memuat data SPMB.');
                             }
@@ -707,6 +764,27 @@
                         })
                         .then(function(data) {
                             if (seq !== requestSeq) {
+                                return;
+                            }
+                            if (data && data.__tahunAjaranMissing) {
+                                loading.classList.add('d-none');
+                                errorBox.classList.add('d-none');
+                                content.classList.add('d-none');
+                                submit.disabled = true;
+                                const payload = data.__tahunAjaranMissing;
+                                if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+                                    const modalInstance = bootstrap.Modal.getInstance(modalEl);
+                                    if (modalInstance) {
+                                        const onHidden = function() {
+                                            modalEl.removeEventListener('hidden.bs.modal', onHidden);
+                                            showTahunAjaranWarning(payload);
+                                        };
+                                        modalEl.addEventListener('hidden.bs.modal', onHidden);
+                                        modalInstance.hide();
+                                        return;
+                                    }
+                                }
+                                showTahunAjaranWarning(payload);
                                 return;
                             }
                             fillPreview(data);
@@ -728,7 +806,9 @@
                     requestSeq++;
                 });
 
-                if (reopenTarik && reopenTarik.applicant_id !== undefined && reopenTarik.applicant_id !== null) {
+                if (tahunAjaranMissing) {
+                    showTahunAjaranWarning(tahunAjaranMissing);
+                } else if (reopenTarik && reopenTarik.applicant_id !== undefined && reopenTarik.applicant_id !== null) {
                     const trigger = Array.from(document.querySelectorAll('.tarik-data-btn')).find(function(button) {
                         return button.dataset.applicantId === String(reopenTarik.applicant_id);
                     });

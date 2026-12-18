@@ -20,6 +20,9 @@
                     </ul>
                 </div>
             @endif
+            @if (session('error'))
+                <div class="alert alert-danger">{{ session('error') }}</div>
+            @endif
 
             <div class="col-12">
                 <div class="statistics-card">
@@ -35,7 +38,10 @@
                                     <select name="id" id="id" class="form-select" required autofocus data-placeholder="Pilih Siswa...">
                                         <option></option>
                                         @foreach ($data as $item)
-                                            <option value="{{ $item->id }}">{{ $item->nis }} - {{ $item->nama }}</option>
+                                            <option value="{{ $item->id }}"
+                                                data-tahun-angkatan="{{ trim((string) $item->tahun_angkatan) }}"
+                                                data-daftar-biaya-tersedia="{{ in_array(trim((string) $item->tahun_angkatan), $feeYears ?? [], true) ? '1' : '0' }}">
+                                                {{ $item->nis }} - {{ $item->nama }}</option>
                                         @endforeach
                                     </select>
                                     <x-input-error class="mt-2 text-danger" :messages="$errors->get('id')" />
@@ -55,6 +61,8 @@
     
         </div>
     </div>
+
+    @include('partials.daftar-biaya-warning-modal')
 
     @push('addon-styles')
         <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" />
@@ -88,6 +96,13 @@
                 } );
 
                 $('#id').change(function(){
+                    const option = $(this).find('option:selected');
+                    if (option.attr('data-daftar-biaya-tersedia') === '0') {
+                        if (window.showDaftarBiayaWarning) {
+                            window.showDaftarBiayaWarning(option.attr('data-tahun-angkatan') || '');
+                        }
+                        return;
+                    }
                     $('#selectForm').submit();
                 });
             }); 

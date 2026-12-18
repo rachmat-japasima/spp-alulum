@@ -992,6 +992,8 @@ class SpmbTest extends TestCase
 
     public function test_preview_returns_null_nomor_pendaftaran_when_missing(): void
     {
+        SchoolYear::create(['tahun_ajaran' => '2026/2027', 'status' => 1]);
+
         $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
                 'data' => $this->detailApplicant(['nomor_pendaftaran' => null]),
@@ -1006,6 +1008,8 @@ class SpmbTest extends TestCase
 
     public function test_tarik_accepts_missing_empty_or_whitespace_grup_and_stores_null(): void
     {
+        SchoolYear::create(['tahun_ajaran' => '2026/2027', 'status' => 1]);
+
         $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
                 'data' => $this->detailApplicant(['id' => 5]),
@@ -1342,6 +1346,8 @@ class SpmbTest extends TestCase
 
     public function test_preview_returns_mapped_applicant_fields_with_no_wa_as_telp_ortu(): void
     {
+        SchoolYear::create(['tahun_ajaran' => '2026/2027', 'status' => 0]);
+
         $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
                 'data' => $this->detailApplicant([
@@ -1385,6 +1391,8 @@ class SpmbTest extends TestCase
 
     public function test_preview_maps_gender_perempuan_to_one_and_laki_laki_to_zero(): void
     {
+        SchoolYear::create(['tahun_ajaran' => '2026/2027', 'status' => 1]);
+
         $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
                 'data' => $this->detailApplicant(['gender' => '  perempuan  ']),
@@ -1424,6 +1432,8 @@ class SpmbTest extends TestCase
 
     public function test_tarik_creates_siswa_and_spmb_import_with_mapped_values(): void
     {
+        SchoolYear::create(['tahun_ajaran' => '2026/2027', 'status' => 1]);
+
         $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
                 'data' => $this->detailApplicant(['is_pindahan' => true]),
@@ -1540,6 +1550,8 @@ class SpmbTest extends TestCase
 
     public function test_tarik_twice_returns_already_imported_error_and_creates_only_one_student(): void
     {
+        SchoolYear::create(['tahun_ajaran' => '2026/2027', 'status' => 1]);
+
         $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
                 'data' => $this->detailApplicant(),
@@ -1675,5 +1687,138 @@ class SpmbTest extends TestCase
         $response->assertDontSee(route('spmb.tarik', 3), false);
         $response->assertDontSee(route('spmb.tarik', 4), false);
         $response->assertDontSee(route('spmb.tarik', 5), false);
+    }
+
+    public function test_preview_returns_tahun_ajaran_warning_when_missing_in_spp(): void
+    {
+        SchoolYear::create(['tahun_ajaran' => '2026/2027', 'status' => 1]);
+
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
+                'data' => $this->detailApplicant(['academic_year' => '2027/2028']),
+            ]),
+        ]);
+
+        $response = $this->actingAs($this->kasir())->get('/dashboard/spmb/5/preview');
+
+        $response->assertStatus(422);
+        $response->assertJson([
+            'code' => 'tahun_ajaran_missing',
+            'title' => 'Tahun Ajaran Belum Tersedia',
+            'tahun_ajaran' => '2027/2028',
+            'message' => 'Tahun Ajaran 2027/2028 belum ada di data Tahun Ajaran SPP. Tambahkan tahun ajaran tersebut terlebih dahulu.',
+            'error' => 'Tahun Ajaran 2027/2028 belum ada di data Tahun Ajaran SPP. Tambahkan tahun ajaran tersebut terlebih dahulu.',
+            'manage_url' => route('schoolYears.index'),
+        ]);
+        $response->assertJsonMissing(['nama' => 'Aisyah']);
+    }
+
+    public function test_tarik_blocks_when_tahun_ajaran_missing_and_creates_nothing(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
+                'data' => $this->detailApplicant(['academic_year' => '2027/2028']),
+            ]),
+        ]);
+
+        $response = $this->actingAs($this->kasir())
+            ->from('/dashboard/spmb')
+            ->post('/dashboard/spmb/5/tarik', $this->validTarikPayload());
+
+        $response->assertRedirect('/dashboard/spmb');
+        $response->assertSessionHas('error', function ($message) {
+            return str_contains($message, 'Tahun Ajaran 2027/2028 belum ada di data Tahun Ajaran SPP');
+        });
+        $response->assertSessionHas('tahun_ajaran_missing', function ($warning) {
+            return ($warning['tahun_ajaran'] ?? null) === '2027/2028'
+                && ($warning['title'] ?? null) === 'Tahun Ajaran Belum Tersedia'
+                && ($warning['manage_url'] ?? null) === route('schoolYears.index')
+                && str_contains($warning['message'] ?? '', 'Tahun Ajaran 2027/2028 belum ada di data Tahun Ajaran SPP');
+        });
+        $this->assertSame('20260001', session()->getOldInput('nis'));
+        $this->assertDatabaseCount('siswa', 0);
+        $this->assertDatabaseCount('spmb_imports', 0);
+    }
+
+    public function test_tarik_blocks_when_academic_year_is_null_or_empty(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
+                'data' => $this->detailApplicant(['id' => 5, 'academic_year' => null]),
+            ]),
+            'https://spmb.test/api/spmb/v1/applicants/6' => Http::response([
+                'data' => $this->detailApplicant(['id' => 6, 'academic_year' => '']),
+            ]),
+            'https://spmb.test/api/spmb/v1/applicants/7' => Http::response([
+                'data' => $this->detailApplicant(['id' => 7, 'academic_year' => '   ']),
+            ]),
+        ]);
+
+        foreach ([5, 6, 7] as $id) {
+            $response = $this->actingAs($this->kasir())
+                ->from('/dashboard/spmb')
+                ->post("/dashboard/spmb/{$id}/tarik", $this->validTarikPayload(['nis' => '2026000'.$id]));
+
+            $response->assertRedirect('/dashboard/spmb');
+            $response->assertSessionHas('error', function ($message) {
+                return str_contains($message, 'Tahun Ajaran pendaftar belum diisi');
+            });
+            $response->assertSessionHas('tahun_ajaran_missing', function ($warning) {
+                return ($warning['tahun_ajaran'] ?? null) === ''
+                    && ($warning['manage_url'] ?? null) === route('schoolYears.index');
+            });
+        }
+
+        $this->assertDatabaseCount('siswa', 0);
+        $this->assertDatabaseCount('spmb_imports', 0);
+    }
+
+    public function test_tarik_missing_tahun_ajaran_redirect_page_renders_warning_modal(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
+                'data' => $this->detailApplicant(['academic_year' => '2027/2028']),
+            ]),
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([
+                $this->applicant([
+                    'id' => 5,
+                    'nama' => 'Aisyah',
+                    'payment_status' => 'paid',
+                    'nomor_pendaftaran' => 'SPMB-SD-2026-0007',
+                ]),
+            ])),
+        ]);
+
+        $response = $this->actingAs($this->kasir())
+            ->from('/dashboard/spmb')
+            ->followingRedirects()
+            ->post('/dashboard/spmb/5/tarik', $this->validTarikPayload());
+
+        $response->assertOk();
+        $response->assertSee('id="tahunAjaranWarningModal"', false);
+        $response->assertSee('data-tahun-ajaran-warning="1"', false);
+        $response->assertSee('Tahun Ajaran 2027/2028 belum ada di data Tahun Ajaran SPP');
+        $response->assertSee(route('schoolYears.index'), false);
+        $response->assertSee('Buka Tahun Ajaran');
+        $response->assertSee('Tutup');
+        $response->assertSee('const tahunAjaranMissing = ', false);
+    }
+
+    public function test_index_renders_tahun_ajaran_warning_modal_markup(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([])),
+        ]);
+
+        $response = $this->actingAs($this->kasir())->get('/dashboard/spmb');
+
+        $response->assertOk();
+        $response->assertSee('id="tahunAjaranWarningModal"', false);
+        $response->assertSee('data-tahun-ajaran-warning="1"', false);
+        $response->assertSee('id="tahunAjaranWarningLink"', false);
+        $response->assertSee(route('schoolYears.index'), false);
+        $response->assertSee('Buka Tahun Ajaran');
+        $response->assertSee('Tutup');
+        $response->assertSee("data.code === 'tahun_ajaran_missing'", false);
     }
 }

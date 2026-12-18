@@ -20,6 +20,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use App\Models\Student;
 use App\Services\PaymentService;
+use App\Support\DaftarBiayaGuard;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Collection;
@@ -45,8 +46,19 @@ class TransactionController extends Controller
             ->get();
 
         return view('pages.transaction.index', ([
-            'data' => $data
+            'data' => $data,
+            'feeYears' => $this->feeYears(),
         ]));
+    }
+
+    private function feeYears(): array
+    {
+        return Fee::query()
+            ->pluck('tahun_angkatan')
+            ->map(fn ($year) => trim((string) $year))
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /**
@@ -65,9 +77,17 @@ class TransactionController extends Controller
      * @param  \Illuminate\Http\Request  $request
      * @return \Illuminate\Http\Response
      */
-    public function store(Request $request): view
+    public function store(Request $request): View|RedirectResponse
     {
         $data = Student::findOrFail($request->id);
+        $guardWarning = DaftarBiayaGuard::warning($data);
+        if ($guardWarning !== null) {
+            return back()
+                ->withInput()
+                ->with('error', $guardWarning['message'])
+                ->with('daftar_biaya_missing', $guardWarning);
+        }
+
         $discountStudent = DiscountStudent::whereBelongsTo($data)->where('status', 'Active')->get();
         $list_siswa = Student::Where('status', 1)->get();
         $schoolFeeAmount = Fee::where('tahun_angkatan', $data->tahun_angkatan)->first();
@@ -144,7 +164,8 @@ class TransactionController extends Controller
             'totalTransaksi' => $totalTransaksi,
             'months' => $listMonths,
             'transactionId' => $transactionId,
-            'devFeeStatus' => $devFeeStatus
+            'devFeeStatus' => $devFeeStatus,
+            'feeYears' => $this->feeYears()
         ]));
     }
 
@@ -154,9 +175,18 @@ class TransactionController extends Controller
      * @param  \App\Models\Transaction  $transaction
      * @return \Illuminate\Http\Response
      */
-    public function show(string $id): View
+    public function show(string $id): View|RedirectResponse
     {
         $data = Student::findOrFail($id);
+        $guardWarning = DaftarBiayaGuard::warning($data);
+        if ($guardWarning !== null) {
+            return redirect()
+                ->route('transactions.index')
+                ->withInput()
+                ->with('error', $guardWarning['message'])
+                ->with('daftar_biaya_missing', $guardWarning);
+        }
+
         $discountStudent = DiscountStudent::whereBelongsTo($data)->where('status', 'Active')->get();
         $list_siswa = Student::Where('status', 1)->get();
         $schoolFeeAmount = Fee::where('tahun_angkatan', $data->tahun_angkatan)->first();
@@ -233,7 +263,8 @@ class TransactionController extends Controller
             'totalTransaksi' => $totalTransaksi,
             'months' => $listMonths,
             'transactionId' => $transactionId,
-            'devFeeStatus' => $devFeeStatus
+            'devFeeStatus' => $devFeeStatus,
+            'feeYears' => $this->feeYears()
         ]));
     }
 
@@ -532,6 +563,16 @@ class TransactionController extends Controller
 
     public function pay(PaymentRequest $request): RedirectResponse
     {
+        $student = Student::findOrFail($request->student_id);
+        $guardWarning = DaftarBiayaGuard::warning($student);
+        if ($guardWarning !== null) {
+            return redirect()
+                ->route('transactions.index')
+                ->withInput()
+                ->with('error', $guardWarning['message'])
+                ->with('daftar_biaya_missing', $guardWarning);
+        }
+
         $transaction = $this->paymentService->pay($request);
 
         Alert::success(

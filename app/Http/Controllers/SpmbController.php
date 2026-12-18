@@ -233,6 +233,19 @@ class SpmbController extends Controller
         }
 
         $applicant = is_array($payload['data'] ?? null) ? $payload['data'] : [];
+        $warning = $this->tahunAjaranWarning($applicant['academic_year'] ?? null);
+
+        if ($warning !== null) {
+            return response()->json([
+                'code' => $warning['code'],
+                'title' => $warning['title'],
+                'tahun_ajaran' => $warning['tahun_ajaran'],
+                'message' => $warning['message'],
+                'error' => $warning['message'],
+                'manage_url' => $warning['manage_url'],
+            ], 422);
+        }
+
         $mapped = $this->mappedStudent($applicant);
 
         return response()->json($this->previewData($mapped, $applicant));
@@ -272,6 +285,14 @@ class SpmbController extends Controller
 
         if (($applicant['payment_status'] ?? null) !== 'paid' || $isCancelled) {
             return back()->withInput()->with('error', self::NOT_ELIGIBLE);
+        }
+
+        $warning = $this->tahunAjaranWarning($applicant['academic_year'] ?? null);
+        if ($warning !== null) {
+            return back()
+                ->withInput()
+                ->with('error', $warning['message'])
+                ->with('tahun_ajaran_missing', $warning);
         }
 
         $grup = trim((string) ($validated['grup'] ?? ''));
@@ -457,6 +478,34 @@ class SpmbController extends Controller
             'asal_sekolah' => $mapped['asal_sekolah'],
             'smasuk' => $mapped['smasuk'],
             'smasuk_label' => $mapped['smasuk'] === 1 ? 'Pindahan' : 'Reguler',
+        ];
+    }
+
+    private function tahunAjaranWarning(?string $academicYear): ?array
+    {
+        $year = trim((string) $academicYear);
+        $manageUrl = route('schoolYears.index');
+
+        if ($year === '') {
+            return [
+                'code' => 'tahun_ajaran_missing',
+                'title' => 'Tahun Ajaran Belum Tersedia',
+                'tahun_ajaran' => '',
+                'message' => 'Tahun Ajaran pendaftar belum diisi dan belum ada di data Tahun Ajaran SPP. Lengkapi data pendaftar atau tambahkan tahun ajaran terlebih dahulu.',
+                'manage_url' => $manageUrl,
+            ];
+        }
+
+        if (SchoolYear::where('tahun_ajaran', $year)->exists()) {
+            return null;
+        }
+
+        return [
+            'code' => 'tahun_ajaran_missing',
+            'title' => 'Tahun Ajaran Belum Tersedia',
+            'tahun_ajaran' => $year,
+            'message' => "Tahun Ajaran {$year} belum ada di data Tahun Ajaran SPP. Tambahkan tahun ajaran tersebut terlebih dahulu.",
+            'manage_url' => $manageUrl,
         ];
     }
 
