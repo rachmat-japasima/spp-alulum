@@ -84,12 +84,19 @@ class SpmbController extends Controller
             ? collect()
             : SpmbImport::whereIn('applicant_id', $ids)->pluck('student_id', 'applicant_id');
 
+        $metaYear = $payload['meta']['active_academic_year'] ?? null;
+        $metaYear = is_string($metaYear) ? trim($metaYear) : '';
+        $reportAcademicYear = $metaYear !== ''
+            ? $metaYear
+            : ($filters['academic_year'] ?? $this->activeAcademicYear());
+
         return view('pages.spmb.index', [
             'applicants' => $applicants,
             'meta' => $payload['meta'] ?? [],
             'links' => $payload['links'] ?? [],
             'filters' => $filters,
             'academicYears' => $this->academicYears($payload, $filters['academic_year'] ?? null),
+            'reportAcademicYear' => $reportAcademicYear,
             'imported' => $imported,
             'error' => $error,
             'summary' => $summary,

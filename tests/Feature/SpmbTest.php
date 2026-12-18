@@ -497,8 +497,14 @@ class SpmbTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('value="2026/2027" selected', false);
-        $response->assertDontSee('value="2027/2028" selected', false);
+        $response->assertSee('value="2027/2028" selected', false);
         Http::assertSentCount(2);
+        Http::assertSent(function (ClientRequest $request) {
+            parse_str(parse_url($request->url(), PHP_URL_QUERY) ?? '', $query);
+
+            return str_contains($request->url(), 'https://spmb.test/api/spmb/v1/applicants')
+                && ($query['academic_year'] ?? null) === '2026/2027';
+        });
     }
 
     public function test_explicit_empty_filters_disable_defaults(): void
@@ -518,7 +524,8 @@ class SpmbTest extends TestCase
         $response->assertSee('value="semua" selected', false);
         $response->assertDontSee('value="aktif" selected', false);
         $response->assertDontSee('value="unpaid" selected', false);
-        $response->assertDontSee('value="2026/2027" selected', false);
+        $filterHtml = $this->filterFormHtml($response->getContent());
+        $this->assertStringNotContainsString('value="2026/2027" selected', $filterHtml);
 
         Http::assertSent(function (ClientRequest $request) {
             parse_str(parse_url($request->url(), PHP_URL_QUERY) ?? '', $query);
@@ -923,27 +930,106 @@ class SpmbTest extends TestCase
         );
     }
 
-    public function test_index_renders_report_form_with_current_filters(): void
+    private function reportFormHtml(string $html): string
+    {
+        $parts = explode(route('spmb.export'), $html);
+        $this->assertCount(2, $parts, 'Report export form should render exactly once.');
+
+        return explode('</form>', $parts[1], 2)[0];
+    }
+
+    private function filterFormHtml(string $html): string
+    {
+        $parts = explode('<form method="GET" action="'.route('spmb.index').'"', $html);
+        $this->assertCount(2, $parts, 'Filter form should render exactly once.');
+
+        return explode('</form>', $parts[1], 2)[0];
+    }
+
+    public function test_index_renders_report_card_between_summary_and_filter_table_with_defaults(): void
     {
         $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([], [
-                'academic_years' => ['2026/2027'],
+                'academic_years' => ['2025/2026', '2026/2027'],
+                'active_academic_year' => '2026/2027',
             ])),
         ]);
 
         $response = $this->actingAs($this->kasir())
-            ->get('/dashboard/spmb?unit=SD&academic_year=2026/2027');
+            ->get('/dashboard/spmb?unit=SD&academic_year=2025/2026');
 
         $response->assertOk();
-        $response->assertSee('Laporan Pemasukan');
+        $response->assertSeeInOrder([
+            'Ringkasan SPMB',
+            'Laporan Pemasukan',
+            'Cari nama, NISN, NIK, no. pendaftaran...',
+        ]);
+        $response->assertSee('Ekspor data pembayaran lunas sesuai periode.');
         $response->assertSee(route('spmb.export'), false);
-        $response->assertSee('name="paid_from"', false);
-        $response->assertSee('name="paid_to"', false);
         $response->assertSee('Unduh CSV');
-        $response->assertSee('name="unit" value="SD"', false);
-        $response->assertSee('name="academic_year" value="2026/2027"', false);
+        $response->assertSee('for="report_academic_year"', false);
+        $response->assertSee('for="report_unit"', false);
         $response->assertSee('for="export_paid_from"', false);
         $response->assertSee('for="export_paid_to"', false);
+
+        $reportHtml = $this->reportFormHtml($response->getContent());
+        $this->assertStringContainsString('name="academic_year"', $reportHtml);
+        $this->assertStringContainsString('name="unit"', $reportHtml);
+        $this->assertStringContainsString('name="paid_from"', $reportHtml);
+        $this->assertStringContainsString('name="paid_to"', $reportHtml);
+        $this->assertStringContainsString('Semua Tahun Ajaran', $reportHtml);
+        $this->assertStringContainsString('value="2026/2027" selected', $reportHtml);
+        $this->assertStringNotContainsString('value="2025/2026" selected', $reportHtml);
+        $this->assertStringContainsString('<option value="">Semua Unit</option>', $reportHtml);
+        $this->assertStringNotContainsString('value="SD" selected', $reportHtml);
+        $this->assertStringNotContainsString('type="hidden"', $reportHtml);
+    }
+
+    public function test_report_form_includes_default_academic_year_option_when_missing_from_meta(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([], [
+                'academic_years' => ['2026/2027'],
+                'active_academic_year' => '2028/2029',
+            ])),
+        ]);
+
+        $response = $this->actingAs($this->kasir())->get('/dashboard/spmb');
+
+        $response->assertOk();
+        $reportHtml = $this->reportFormHtml($response->getContent());
+        $this->assertStringContainsString('value="2028/2029" selected', $reportHtml);
+        $this->assertStringContainsString('value="2026/2027"', $reportHtml);
+    }
+
+    public function test_export_validation_errors_preserve_old_report_inputs(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([], [
+                'academic_years' => ['2026/2027'],
+                'active_academic_year' => '2026/2027',
+            ])),
+        ]);
+
+        $response = $this->actingAs($this->kasir())
+            ->from('/dashboard/spmb')
+            ->get('/dashboard/spmb/export?unit=SD&academic_year=2026/2027&paid_from=2026-07-31&paid_to=2026-07-01');
+
+        $response->assertRedirect('/dashboard/spmb');
+        $response->assertSessionHasErrors('paid_to');
+        $this->assertSame('SD', session()->getOldInput('unit'));
+        $this->assertSame('2026/2027', session()->getOldInput('academic_year'));
+        $this->assertSame('2026-07-31', session()->getOldInput('paid_from'));
+        $this->assertSame('2026-07-01', session()->getOldInput('paid_to'));
+
+        $index = $this->actingAs($this->kasir())->get('/dashboard/spmb');
+
+        $index->assertOk();
+        $reportHtml = $this->reportFormHtml($index->getContent());
+        $this->assertStringContainsString('value="SD" selected', $reportHtml);
+        $this->assertStringContainsString('value="2026/2027" selected', $reportHtml);
+        $this->assertStringContainsString('value="2026-07-31"', $reportHtml);
+        $this->assertStringContainsString('value="2026-07-01"', $reportHtml);
     }
 
     public function test_bayar_posts_mark_paid_payload_and_flashes_nomor_pendaftaran(): void
