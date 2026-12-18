@@ -496,12 +496,7 @@
                             <div class="col-md-6 mb-2">
                                 <label for="tarik_grup" class="form-label">Grup</label>
                                 <input type="text" name="grup" id="tarik_grup" class="form-control"
-                                    value="{{ old('grup') }}" maxlength="255" required>
-                            </div>
-                            <div class="col-md-6 mb-2">
-                                <label for="tarik_asal_kelas" class="form-label">Asal Kelas</label>
-                                <input type="text" name="asal_kelas" id="tarik_asal_kelas" class="form-control"
-                                    value="{{ old('asal_kelas') }}" maxlength="255" required>
+                                    value="{{ old('grup') }}" maxlength="255">
                             </div>
                             <div class="col-md-6 mb-2">
                                 <label for="tarik_tmt_masuk" class="form-label">Tanggal Masuk</label>
@@ -569,7 +564,7 @@
                             title: 'Konfirmasi Tarik Data',
                             message: function(nama) {
                                 return 'Tarik data pendaftar ' + nama +
-                                    ' dari SPMB menjadi data siswa SPP? Pastikan NIS, kelas, grup, asal kelas, dan tanggal masuk sudah benar.';
+                                    ' dari SPMB menjadi data siswa SPP? Pastikan NIS, kelas, grup (opsional), dan tanggal masuk sudah benar.';
                             },
                             label: 'Ya, Tarik Data'
                         }
@@ -671,6 +666,11 @@
                     setText('previewTahunAngkatan', data.tahun_angkatan);
                     setText('previewAsalSekolah', data.asal_sekolah);
                     setText('previewSmasuk', data.smasuk_label);
+                    const nisInput = document.getElementById('tarik_nis');
+                    if (nisInput && !nisInput.value) {
+                        const nomor = data.nomor_pendaftaran;
+                        nisInput.value = (nomor === null || nomor === undefined) ? '' : String(nomor);
+                    }
                 };
 
                 modalEl.addEventListener('show.bs.modal', function(event) {
