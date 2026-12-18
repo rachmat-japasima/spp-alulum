@@ -61,6 +61,9 @@ class SidebarLayoutTest extends TestCase
 
         $response->assertSee('class="sidebar-logo-img sidebar-logo-full"', false);
         $response->assertSee('class="sidebar-logo-img sidebar-logo-emblem"', false);
+        $response->assertSee('src="' . url('/assets/img/global/logo.png') . '"', false);
+        $response->assertSee('src="' . url('/assets/img/global/logo-emblem.png') . '"', false);
+        $response->assertDontSee('/assets/img/global/logo.svg', false);
         $response->assertSee('id="sidebar-toggle"', false);
         $response->assertSee('aria-controls="app-sidebar"', false);
         $response->assertSee('aria-expanded="true"', false);
@@ -165,6 +168,32 @@ class SidebarLayoutTest extends TestCase
             $this->assertStringContainsString('sidebar-drawer-open', $source);
             $this->assertStringContainsString('translateX(-100%)', $source);
             $this->assertStringContainsString('width: 44px;', $source);
+            $this->assertMatchesRegularExpression(
+                '/html\.sidebar-collapsed \.sidebar-logo-emblem \{[^}]*max-height: 32px;[^}]*object-fit: contain;/s',
+                $source
+            );
+        }
+    }
+
+    public function test_app_and_guest_layouts_link_favicon_assets_that_exist(): void
+    {
+        $response = $this->actingAs($this->user())->get('/_sidebar-test');
+        $response->assertOk();
+
+        $guestHtml = view('layouts.guest', [
+            'slot' => new HtmlString('<div class="test-login">Login</div>'),
+        ])->render();
+
+        foreach ([$response->getContent(), $guestHtml] as $html) {
+            $this->assertStringContainsString('<link rel="icon" href="' . asset('favicon.ico') . '" sizes="any">', $html);
+            $this->assertStringContainsString('<link rel="icon" type="image/png" sizes="32x32" href="' . asset('favicon-32x32.png') . '">', $html);
+            $this->assertStringContainsString('<link rel="apple-touch-icon" sizes="180x180" href="' . asset('apple-touch-icon.png') . '">', $html);
+        }
+
+        foreach (['favicon.ico', 'favicon-32x32.png', 'apple-touch-icon.png', 'assets/img/global/logo-emblem.png'] as $asset) {
+            $path = public_path($asset);
+            $this->assertFileExists($path);
+            $this->assertGreaterThan(0, filesize($path), "Expected {$asset} to be non-empty.");
         }
     }
 }

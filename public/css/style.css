@@ -708,6 +708,7 @@ body.sidebar-drawer-open .sidebar {
         height: 32px;
         max-width: 32px;
         max-height: 32px;
+        object-fit: contain;
     }
     html.sidebar-collapsed .sidebar-toggle {
         position: absolute;
