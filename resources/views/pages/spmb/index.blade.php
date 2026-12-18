@@ -104,6 +104,65 @@
             </div>
 
             <div class="col-12">
+                @php
+                    $scalarOr = fn ($value, $default = '') => is_scalar($value) ? (string) $value : $default;
+                    $defaultReportYear = $scalarOr($reportAcademicYear ?? $filters['academic_year'] ?? '');
+                    $oldReportYear = old('academic_year', $defaultReportYear);
+                    $reportAcademicYear = $oldReportYear === null
+                        ? ''
+                        : $scalarOr($oldReportYear, $defaultReportYear);
+                    $reportYears = $academicYears;
+                    if ($reportAcademicYear !== '' && !in_array($reportAcademicYear, $reportYears, true)) {
+                        array_unshift($reportYears, $reportAcademicYear);
+                    }
+                    $reportUnit = $scalarOr(old('unit', ''));
+                    $reportPaidFrom = $scalarOr(old('paid_from', request('paid_from')));
+                    $reportPaidTo = $scalarOr(old('paid_to', request('paid_to')));
+                @endphp
+                <div class="statistics-card card mb-4">
+                    <div class="card-body">
+                        <h5 class="mb-1">Laporan Pemasukan</h5>
+                        <p class="text-muted small mb-3">Ekspor data pembayaran lunas sesuai periode.</p>
+                        <form method="GET" action="{{ route('spmb.export') }}" class="row g-2 align-items-end">
+                            <div class="col-12 col-sm-6 col-lg-3">
+                                <label for="report_academic_year" class="form-label small mb-1">Tahun Ajaran</label>
+                                <select name="academic_year" id="report_academic_year" class="form-select">
+                                    <option value="">Semua Tahun Ajaran</option>
+                                    @foreach ($reportYears as $year)
+                                        <option value="{{ $year }}" @selected($reportAcademicYear === $year)>
+                                            {{ $year }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-12 col-sm-6 col-lg-2">
+                                <label for="report_unit" class="form-label small mb-1">Unit</label>
+                                <select name="unit" id="report_unit" class="form-select">
+                                    <option value="">Semua Unit</option>
+                                    @foreach (['RA', 'SD', 'SMP', 'SMA'] as $unit)
+                                        <option value="{{ $unit }}" @selected($reportUnit === $unit)>
+                                            {{ $unit }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-12 col-sm-6 col-lg-2">
+                                <label for="export_paid_from" class="form-label small mb-1">Tanggal Lunas Dari</label>
+                                <input type="date" name="paid_from" id="export_paid_from" class="form-control"
+                                    value="{{ $reportPaidFrom }}">
+                            </div>
+                            <div class="col-12 col-sm-6 col-lg-2">
+                                <label for="export_paid_to" class="form-label small mb-1">Tanggal Lunas Sampai</label>
+                                <input type="date" name="paid_to" id="export_paid_to" class="form-control"
+                                    value="{{ $reportPaidTo }}">
+                            </div>
+                            <div class="col-12 col-sm-auto">
+                                <button type="submit" class="btn btn-success btn-radius">Unduh CSV</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-12">
                 <div class="statistics-card">
                     <form method="GET" action="{{ route('spmb.index') }}" class="row g-2 align-items-end mb-4">
                         <div class="col-12">
@@ -157,29 +216,6 @@
                             </select>
                         </div>
                     </form>
-
-                    <div class="border-top pt-3 mb-3">
-                        <form method="GET" action="{{ route('spmb.export') }}" class="row g-2 align-items-end">
-                            <div class="col-12">
-                                <h6 class="mb-0">Laporan Pemasukan</h6>
-                            </div>
-                            <input type="hidden" name="academic_year" value="{{ $filters['academic_year'] ?? '' }}">
-                            <input type="hidden" name="unit" value="{{ $filters['unit'] ?? '' }}">
-                            <div class="col-12 col-sm-6 col-lg-3">
-                                <label for="export_paid_from" class="form-label small mb-1">Dari Tanggal</label>
-                                <input type="date" name="paid_from" id="export_paid_from" class="form-control"
-                                    value="{{ old('paid_from', request('paid_from')) }}">
-                            </div>
-                            <div class="col-12 col-sm-6 col-lg-3">
-                                <label for="export_paid_to" class="form-label small mb-1">Sampai Tanggal</label>
-                                <input type="date" name="paid_to" id="export_paid_to" class="form-control"
-                                    value="{{ old('paid_to', request('paid_to')) }}">
-                            </div>
-                            <div class="col-12 col-sm-auto">
-                                <button type="submit" class="btn btn-success btn-radius">Unduh CSV</button>
-                            </div>
-                        </form>
-                    </div>
 
                     @if ($error)
                         <div
