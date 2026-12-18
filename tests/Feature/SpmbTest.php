@@ -1821,4 +1821,86 @@ class SpmbTest extends TestCase
         $response->assertSee('Tutup');
         $response->assertSee("data.code === 'tahun_ajaran_missing'", false);
     }
+
+    public function test_preview_guard_response_matches_tarik_warning_modal_js_contract(): void
+    {
+        SchoolYear::create(['tahun_ajaran' => '2026/2027', 'status' => 1]);
+
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
+                'data' => $this->detailApplicant(['academic_year' => '2028/2029']),
+            ]),
+        ]);
+
+        $response = $this->actingAs($this->kasir())
+            ->withHeaders(['Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest'])
+            ->get('/dashboard/spmb/5/preview');
+
+        $response->assertStatus(422);
+        $response->assertHeader('content-type', 'application/json');
+        $payload = $response->json();
+
+        $this->assertSame([
+            'code',
+            'title',
+            'tahun_ajaran',
+            'message',
+            'error',
+            'manage_url',
+        ], array_keys($payload));
+        $this->assertSame('tahun_ajaran_missing', $payload['code']);
+        $this->assertSame('Tahun Ajaran Belum Tersedia', $payload['title']);
+        $this->assertSame('2028/2029', $payload['tahun_ajaran']);
+        $this->assertStringContainsString('Tahun Ajaran 2028/2029 belum ada di data Tahun Ajaran SPP.', $payload['message']);
+        $this->assertSame($payload['message'], $payload['error']);
+        $this->assertSame(route('schoolYears.index'), $payload['manage_url']);
+        $response->assertJsonMissing(['nama' => 'Aisyah']);
+    }
+
+    public function test_index_auto_opens_missing_tahun_ajaran_warning_with_complete_content_and_guards_tarik_modal(): void
+    {
+        $warning = [
+            'code' => 'tahun_ajaran_missing',
+            'title' => 'Tahun Ajaran Belum Tersedia',
+            'tahun_ajaran' => '2028/2029',
+            'message' => 'Tahun Ajaran 2028/2029 belum ada di data Tahun Ajaran SPP. Tambahkan tahun ajaran tersebut terlebih dahulu.',
+            'manage_url' => route('schoolYears.index'),
+        ];
+
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants*' => Http::response($this->listResponse([])),
+        ]);
+
+        $response = $this->actingAs($this->kasir())
+            ->withSession(['tahun_ajaran_missing' => $warning])
+            ->get('/dashboard/spmb');
+
+        $response->assertOk();
+        $html = $response->getContent();
+
+        $response->assertSee('id="tahunAjaranWarningModal"', false);
+        $response->assertSee('data-tahun-ajaran-warning="1"', false);
+        $response->assertSee('id="tahunAjaranWarningModalLabel"', false);
+        $response->assertSee('id="tahunAjaranWarningMessage"', false);
+        $response->assertSee('Tahun Ajaran Belum Tersedia');
+        $response->assertSee($warning['message']);
+        $response->assertSee('id="tahunAjaranWarningLink"', false);
+        $response->assertSee('href="'.route('schoolYears.index').'"', false);
+        $response->assertSee('Buka Tahun Ajaran');
+        $response->assertSee('data-bs-dismiss="modal">Tutup', false);
+        $this->assertStringContainsString(
+            'const tahunAjaranMissing = '.json_encode($warning),
+            $html
+        );
+        $this->assertMatchesRegularExpression(
+            '/if \(tahunAjaranMissing\) \{\s*showTahunAjaranWarning\(tahunAjaranMissing\);/',
+            $html
+        );
+        $response->assertSee('if (data && data.__tahunAjaranMissing)', false);
+        $response->assertSee('queueTahunAjaranWarning(data.__tahunAjaranMissing);', false);
+        $response->assertSee("modalEl.addEventListener('shown.bs.modal'", false);
+        $response->assertSee('pendingTahunAjaranWarning', false);
+        $response->assertSee('hideTarikAndShowWarning', false);
+        $response->assertSee('showTahunAjaranWarning(payload);', false);
+    }
 }
