@@ -1,8 +1,9 @@
 <div class="nav">
     <div class="d-flex justify-content-between align-items-center w-100 mb-3 mb-md-0">
         <div class="d-flex justify-content-start align-items-center">
-            <button id="toggle-navbar" onclick="toggleNavbar()">
-                <img src="{{ url('/assets/img/global/burger.svg') }}" class="mb-2" alt="">
+            <button type="button" id="sidebar-open" class="sidebar-open" aria-controls="app-sidebar"
+                aria-expanded="false" aria-label="Open navigation menu">
+                <img src="{{ url('/assets/img/global/burger.svg') }}" alt="" aria-hidden="true">
             </button>
             <h2 class="nav-title">
                 @if (isset($header))
