@@ -25,6 +25,7 @@ class SpmbController extends Controller
     private const FILTERS = [...self::FILTER_KEYS, 'page'];
     private const ALREADY_IMPORTED = 'Pendaftar ini sudah ditarik ke data siswa.';
     private const NOT_ELIGIBLE = 'Hanya pendaftar SPMB yang sudah lunas dan tidak dibatalkan yang dapat ditarik ke data siswa.';
+    private const RECEIPT_NOT_ELIGIBLE = 'Tanda bukti pembayaran hanya tersedia untuk pendaftar SPMB yang sudah lunas dan tidak dibatalkan.';
 
     public function index(Request $request, SpmbApiClient $client): View
     {
@@ -251,6 +252,54 @@ class SpmbController extends Controller
         return response()->json($this->previewData($mapped, $applicant));
     }
 
+    public function print(int $id, SpmbApiClient $client): View|RedirectResponse
+    {
+        try {
+            $payload = $client->detail($id);
+        } catch (SpmbApiException $e) {
+            $redirect = back()->with('error', $this->messageWithFields($e));
+
+            if ($e->fieldErrors() !== []) {
+                $redirect = $redirect->withErrors($e->fieldErrors());
+            }
+
+            return $redirect;
+        }
+
+        $applicant = is_array($payload['data'] ?? null) ? $payload['data'] : [];
+        $isCancelled = !empty($applicant['is_cancelled'])
+            || strcasecmp(trim((string) ($applicant['status'] ?? '')), 'Dibatalkan') === 0;
+
+        if (($applicant['payment_status'] ?? null) !== 'paid' || $isCancelled) {
+            return back()->with('error', self::RECEIPT_NOT_ELIGIBLE);
+        }
+
+        return view('pages.spmb.print', [
+            'applicant' => $applicant,
+            'paidAt' => $this->receiptDate($applicant['paid_at'] ?? null),
+            'createdAt' => $this->receiptDate($applicant['created_at'] ?? null),
+        ]);
+    }
+
+    private function receiptDate(mixed $value): ?string
+    {
+        if (!is_string($value) && !is_numeric($value)) {
+            return null;
+        }
+
+        $value = trim((string) $value);
+
+        if ($value === '') {
+            return null;
+        }
+
+        try {
+            return \Carbon\Carbon::parse($value)->format('d/m/Y');
+        } catch (Throwable) {
+            return $value;
+        }
+    }
+
     public function tarik(Request $request, int $id, SpmbApiClient $client): RedirectResponse
     {
         $validator = Validator::make($request->all(), [
@@ -370,7 +419,7 @@ class SpmbController extends Controller
             $message .= ' Nomor pendaftaran: '.$nomor;
         }
 
-        return back()->with('success', $message);
+        return redirect()->route('spmb.print', $id)->with('success', $message);
     }
 
     private function activeAcademicYear(): string
