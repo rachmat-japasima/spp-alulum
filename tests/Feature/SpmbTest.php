@@ -1450,6 +1450,151 @@ class SpmbTest extends TestCase
         $invalid->assertSessionHasErrors('id');
     }
 
+    public function test_dot_matrix_print_renders_paid_receipt_values(): void
+    {
+        Carbon::setTestNow('2026-07-11 18:30:00');
+
+        try {
+            $this->fakeSpmb([
+                'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
+                    'data' => $this->detailApplicant([
+                        'id' => 5,
+                        'nomor_pendaftaran' => 'SPMB-SD-2026-0007',
+                        'nama' => 'Aisyah',
+                        'nisn' => '800001',
+                        'nik' => '7100010000',
+                        'tingkat' => 'SD',
+                        'academic_year' => '2026/2027',
+                        'payment_status' => 'paid',
+                        'payment_method' => 'offline',
+                        'payment_amount' => 250000,
+                        'paid_at' => '2026-07-10',
+                        'created_at' => '2026-06-15T18:30:00Z',
+                    ]),
+                ]),
+            ]);
+
+            $response = $this->actingAs($this->kasir())->get('/dashboard/spmb/5/print-dot-matrix');
+
+            $response->assertOk();
+            $response->assertSee('SPMB-SD-2026-0007');
+            $response->assertSee('7100010000');
+            $response->assertSee('Aisyah');
+            $response->assertSee('<p class="tingkat">SD</p>', false);
+            $response->assertSee('dua ratus lima puluh ribu');
+            $response->assertSee('<p class="tanggal">10-Jul-2026</p>', false);
+            $response->assertSee('<p class="tahun">2026/2027</p>', false);
+            $response->assertSee('Rp. 250.000');
+            $response->assertSee('<p class="tanggal-invoice">12 July 2026</p>', false);
+            $response->assertSee('Kasir');
+            $response->assertSee('window.print()', false);
+            $response->assertSee('window.close()', false);
+
+            $second = $this->actingAs($this->kasir())->get('/dashboard/spmb/5/print-dot-matrix');
+            $second->assertOk();
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_dot_matrix_print_handles_nullable_fields(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
+                'data' => $this->detailApplicant([
+                    'id' => 5,
+                    'nomor_pendaftaran' => null,
+                    'nik' => null,
+                    'nisn' => null,
+                    'payment_status' => 'paid',
+                    'payment_method' => null,
+                    'payment_amount' => null,
+                    'paid_at' => null,
+                    'created_at' => null,
+                ]),
+            ]),
+        ]);
+
+        $response = $this->actingAs($this->kasir())->get('/dashboard/spmb/5/print-dot-matrix');
+
+        $response->assertOk();
+        $response->assertSee('Rp. 0');
+        $response->assertSee('Kasir');
+    }
+
+    public function test_dot_matrix_print_rejects_unpaid_and_cancelled_applicants(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
+                'data' => $this->detailApplicant([
+                    'payment_status' => 'unpaid',
+                ]),
+            ]),
+            'https://spmb.test/api/spmb/v1/applicants/6' => Http::response([
+                'data' => $this->detailApplicant([
+                    'id' => 6,
+                    'payment_status' => 'paid',
+                    'status' => 'Dibatalkan',
+                ]),
+            ]),
+            'https://spmb.test/api/spmb/v1/applicants/7' => Http::response([
+                'data' => $this->detailApplicant([
+                    'id' => 7,
+                    'payment_status' => 'paid',
+                    'is_cancelled' => true,
+                ]),
+            ]),
+        ]);
+
+        foreach ([5, 6, 7] as $id) {
+            $response = $this->actingAs($this->kasir())
+                ->from('/dashboard/spmb')
+                ->get("/dashboard/spmb/{$id}/print-dot-matrix");
+
+            $response->assertRedirect('/dashboard/spmb');
+            $response->assertSessionHas('error', 'Tanda bukti pembayaran hanya tersedia untuk pendaftar SPMB yang sudah lunas dan tidak dibatalkan.');
+        }
+    }
+
+    public function test_dot_matrix_print_handles_api_failure_and_field_errors(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants/99' => Http::response([
+                'error' => [
+                    'code' => 'not_found',
+                    'message' => 'Pendaftar tidak ditemukan.',
+                ],
+            ], 404),
+            'https://spmb.test/api/spmb/v1/applicants/8' => Http::response([
+                'error' => [
+                    'code' => 'validation_failed',
+                    'message' => 'Data tidak valid.',
+                    'fields' => [
+                        'id' => ['Pendaftar tidak dapat ditampilkan.'],
+                    ],
+                ],
+            ], 422),
+        ]);
+
+        $notFound = $this->actingAs($this->kasir())
+            ->from('/dashboard/spmb')
+            ->get('/dashboard/spmb/99/print-dot-matrix');
+
+        $notFound->assertRedirect('/dashboard/spmb');
+        $notFound->assertSessionHas('error', fn ($message) => str_contains($message, 'Pendaftar tidak ditemukan.'));
+
+        $invalid = $this->actingAs($this->kasir())
+            ->from('/dashboard/spmb')
+            ->get('/dashboard/spmb/8/print-dot-matrix');
+
+        $invalid->assertRedirect('/dashboard/spmb');
+        $invalid->assertSessionHas('error', function ($message) {
+            return str_contains($message, 'Data tidak valid.')
+                && str_contains($message, 'Pendaftar tidak dapat ditampilkan.');
+        });
+        $invalid->assertSessionHasErrors('id');
+    }
+
     public function test_bayar_surfaces_409_conflict_as_flash(): void
     {
         $this->fakeSpmb([

@@ -105,6 +105,7 @@ Route::prefix('dashboard')
         Route::post('/spmb/{id}/bayar', [SpmbController::class, 'bayar'])->whereNumber('id')->name('spmb.bayar');
         Route::get('/spmb/{id}/preview', [SpmbController::class, 'preview'])->whereNumber('id')->name('spmb.preview');
         Route::get('/spmb/{id}/print', [SpmbController::class, 'print'])->whereNumber('id')->name('spmb.print');
+        Route::get('/spmb/{id}/print-dot-matrix', [SpmbController::class, 'printDotMatrix'])->whereNumber('id')->name('spmb.printDotMatrix');
         Route::post('/spmb/{id}/tarik', [SpmbController::class, 'tarik'])->whereNumber('id')->name('spmb.tarik');
 
         // Resource routing
