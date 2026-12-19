@@ -328,7 +328,7 @@
 
         <div class="signature">
             <div class="signature-box">
-                <div>Medan, {{ $paidAt ?? $createdAt ?? now()->format('d/m/Y') }}</div>
+                <div>Medan, {{ $paidAt ?? $createdAt ?? now('Asia/Jakarta')->format('d/m/Y') }}</div>
                 <div class="signature-line">Petugas</div>
             </div>
         </div>

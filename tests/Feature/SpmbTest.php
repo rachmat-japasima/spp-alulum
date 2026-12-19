@@ -1294,7 +1294,7 @@ class SpmbTest extends TestCase
                     'payment_amount' => 250000,
                     'paid_at' => '2026-07-10',
                     'payment_note' => '',
-                    'created_at' => '2026-06-15T08:00:00+07:00',
+                    'created_at' => '2026-06-15T18:30:00Z',
                 ]),
             ]),
         ]);
@@ -1315,7 +1315,7 @@ class SpmbTest extends TestCase
         $response->assertSee('Lunas');
         $response->assertSee('Offline (Tunai di kantor)');
         $response->assertSee('10/07/2026');
-        $response->assertSee('15/06/2026');
+        $response->assertSee('16/06/2026');
         $response->assertSee('Rp 250.000');
         $response->assertSee('Terbilang: Dua ratus lima puluh ribu rupiah');
         $response->assertSee('window.print()', false);

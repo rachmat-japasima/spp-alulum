@@ -277,11 +277,11 @@ class SpmbController extends Controller
         return view('pages.spmb.print', [
             'applicant' => $applicant,
             'paidAt' => $this->receiptDate($applicant['paid_at'] ?? null),
-            'createdAt' => $this->receiptDate($applicant['created_at'] ?? null),
+            'createdAt' => $this->receiptDate($applicant['created_at'] ?? null, true),
         ]);
     }
 
-    private function receiptDate(mixed $value): ?string
+    private function receiptDate(mixed $value, bool $toJakarta = false): ?string
     {
         if (!is_string($value) && !is_numeric($value)) {
             return null;
@@ -294,7 +294,9 @@ class SpmbController extends Controller
         }
 
         try {
-            return \Carbon\Carbon::parse($value)->format('d/m/Y');
+            $date = \Carbon\Carbon::parse($value);
+
+            return ($toJakarta ? $date->timezone('Asia/Jakarta') : $date)->format('d/m/Y');
         } catch (Throwable) {
             return $value;
         }
