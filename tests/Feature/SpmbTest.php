@@ -1234,7 +1234,7 @@ class SpmbTest extends TestCase
                 'payment_note' => 'Tunai di kantor',
             ]);
 
-        $response->assertRedirect('/dashboard/spmb?status=aktif');
+        $response->assertRedirect(route('spmb.print', 5));
         $response->assertSessionHas('success', fn($message) => str_contains($message, 'SPMB-SD-2026-0009'));
 
         Http::assertSent(function (ClientRequest $request) {
@@ -1248,6 +1248,206 @@ class SpmbTest extends TestCase
                     'payment_note' => 'Tunai di kantor',
                 ];
         });
+    }
+
+    public function test_bayar_already_paid_redirects_to_print_receipt(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants/5/mark-paid' => Http::response([
+                'data' => $this->applicant([
+                    'id' => 5,
+                    'payment_status' => 'paid',
+                    'nomor_pendaftaran' => 'SPMB-SD-2026-0009',
+                ]),
+                'changed' => false,
+            ]),
+        ]);
+
+        $response = $this->actingAs($this->kasir())
+            ->from('/dashboard/spmb')
+            ->post('/dashboard/spmb/5/bayar', [
+                'payment_method' => 'online',
+            ]);
+
+        $response->assertRedirect(route('spmb.print', 5));
+        $response->assertSessionHas('success', fn ($message) => str_contains($message, 'sudah tercatat lunas'));
+    }
+
+    public function test_print_renders_paid_receipt_fields_and_hides_empty_or_unavailable_data(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
+                'data' => $this->detailApplicant([
+                    'id' => 5,
+                    'nomor_pendaftaran' => 'SPMB-SD-2026-0007',
+                    'nama' => 'Aisyah',
+                    'nis' => null,
+                    'nisn' => '800001',
+                    'nik' => '7100010000',
+                    'email' => '',
+                    'no_wa' => '081234567890',
+                    'tingkat' => 'SD',
+                    'academic_year' => '2026/2027',
+                    'status' => 'Aktif',
+                    'payment_status' => 'paid',
+                    'payment_method' => 'offline',
+                    'payment_amount' => 250000,
+                    'paid_at' => '2026-07-10',
+                    'payment_note' => '',
+                    'created_at' => '2026-06-15T18:30:00Z',
+                ]),
+            ]),
+        ]);
+
+        $response = $this->actingAs($this->kasir())->get('/dashboard/spmb/5/print');
+
+        $response->assertOk();
+        $response->assertSee('Bukti Pembayaran SPMB');
+        $response->assertSee('Nomor Pendaftaran');
+        $response->assertSee('SPMB-SD-2026-0007');
+        $response->assertSee('Aisyah');
+        $response->assertSee('800001');
+        $response->assertSee('7100010000');
+        $response->assertSee('081234567890');
+        $response->assertSee('SD');
+        $response->assertSee('2026/2027');
+        $response->assertSee('Aktif');
+        $response->assertSee('Lunas');
+        $response->assertSee('Offline (Tunai di kantor)');
+        $response->assertSee('10/07/2026');
+        $response->assertSee('16/06/2026');
+        $response->assertSee('Rp 250.000');
+        $response->assertSee('Terbilang: Dua ratus lima puluh ribu rupiah');
+        $response->assertSee('window.print()', false);
+        $response->assertSee('Cetak');
+
+        $content = $response->getContent();
+        $this->assertStringNotContainsString('<th>NIS</th>', $content);
+        $this->assertStringNotContainsString('<th>Email</th>', $content);
+        $this->assertStringNotContainsString('<th>Catatan</th>', $content);
+        $this->assertStringNotContainsString('Kelas', $content);
+        $this->assertStringNotContainsString('Grup', $content);
+        $this->assertStringNotContainsString('Potongan', $content);
+        $this->assertStringNotContainsString('Sisa UP', $content);
+        $this->assertStringNotContainsString('No. Bukti', $content);
+        $this->assertStringNotContainsString('Uang Pembangunan', $content);
+
+        Http::assertSent(function (ClientRequest $request) {
+            return $request->method() === 'GET'
+                && $request->url() === 'https://spmb.test/api/spmb/v1/applicants/5';
+        });
+    }
+
+    public function test_print_shows_nis_and_payment_note_when_present(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
+                'data' => $this->detailApplicant([
+                    'id' => 5,
+                    'nis' => '20260001',
+                    'payment_status' => 'paid',
+                    'payment_method' => 'online',
+                    'payment_amount' => 1250000,
+                    'paid_at' => '2026-07-11',
+                    'payment_note' => 'Transfer BNI',
+                    'email' => 'aisyah@example.test',
+                ]),
+            ]),
+        ]);
+
+        $response = $this->actingAs($this->kasir())->get('/dashboard/spmb/5/print');
+
+        $response->assertOk();
+        $response->assertSee('<th>NIS</th>', false);
+        $response->assertSee('20260001');
+        $response->assertSee('aisyah@example.test');
+        $response->assertSee('Online');
+        $response->assertSee('Transfer BNI');
+        $response->assertSee('Rp 1.250.000');
+        $response->assertSee('Terbilang: Satu juta dua ratus lima puluh ribu rupiah');
+    }
+
+    public function test_print_rejects_unpaid_applicant(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
+                'data' => $this->detailApplicant(['payment_status' => 'unpaid']),
+            ]),
+        ]);
+
+        $response = $this->actingAs($this->kasir())
+            ->from('/dashboard/spmb')
+            ->get('/dashboard/spmb/5/print');
+
+        $response->assertRedirect('/dashboard/spmb');
+        $response->assertSessionHas('error', 'Tanda bukti pembayaran hanya tersedia untuk pendaftar SPMB yang sudah lunas dan tidak dibatalkan.');
+    }
+
+    public function test_print_rejects_cancelled_applicant_even_when_paid(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants/5' => Http::response([
+                'data' => $this->detailApplicant([
+                    'payment_status' => 'paid',
+                    'status' => 'Dibatalkan',
+                ]),
+            ]),
+            'https://spmb.test/api/spmb/v1/applicants/6' => Http::response([
+                'data' => $this->detailApplicant([
+                    'id' => 6,
+                    'payment_status' => 'paid',
+                    'is_cancelled' => true,
+                ]),
+            ]),
+        ]);
+
+        foreach ([5, 6] as $id) {
+            $response = $this->actingAs($this->kasir())
+                ->from('/dashboard/spmb')
+                ->get("/dashboard/spmb/{$id}/print");
+
+            $response->assertRedirect('/dashboard/spmb');
+            $response->assertSessionHas('error', 'Tanda bukti pembayaran hanya tersedia untuk pendaftar SPMB yang sudah lunas dan tidak dibatalkan.');
+        }
+    }
+
+    public function test_print_handles_api_failure_and_field_errors(): void
+    {
+        $this->fakeSpmb([
+            'https://spmb.test/api/spmb/v1/applicants/99' => Http::response([
+                'error' => [
+                    'code' => 'not_found',
+                    'message' => 'Pendaftar tidak ditemukan.',
+                ],
+            ], 404),
+            'https://spmb.test/api/spmb/v1/applicants/7' => Http::response([
+                'error' => [
+                    'code' => 'validation_failed',
+                    'message' => 'Data tidak valid.',
+                    'fields' => [
+                        'id' => ['Pendaftar tidak dapat ditampilkan.'],
+                    ],
+                ],
+            ], 422),
+        ]);
+
+        $notFound = $this->actingAs($this->kasir())
+            ->from('/dashboard/spmb')
+            ->get('/dashboard/spmb/99/print');
+
+        $notFound->assertRedirect('/dashboard/spmb');
+        $notFound->assertSessionHas('error', fn ($message) => str_contains($message, 'Pendaftar tidak ditemukan.'));
+
+        $invalid = $this->actingAs($this->kasir())
+            ->from('/dashboard/spmb')
+            ->get('/dashboard/spmb/7/print');
+
+        $invalid->assertRedirect('/dashboard/spmb');
+        $invalid->assertSessionHas('error', function ($message) {
+            return str_contains($message, 'Data tidak valid.')
+                && str_contains($message, 'Pendaftar tidak dapat ditampilkan.');
+        });
+        $invalid->assertSessionHasErrors('id');
     }
 
     public function test_bayar_surfaces_409_conflict_as_flash(): void
