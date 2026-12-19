@@ -1234,7 +1234,7 @@ class SpmbTest extends TestCase
                 'payment_note' => 'Tunai di kantor',
             ]);
 
-        $response->assertRedirect(route('spmb.print', 5));
+        $response->assertRedirect(route('spmb.printDotMatrix', 5));
         $response->assertSessionHas('success', fn($message) => str_contains($message, 'SPMB-SD-2026-0009'));
 
         Http::assertSent(function (ClientRequest $request) {
@@ -1250,7 +1250,7 @@ class SpmbTest extends TestCase
         });
     }
 
-    public function test_bayar_already_paid_redirects_to_print_receipt(): void
+    public function test_bayar_already_paid_redirects_to_dot_matrix_receipt(): void
     {
         $this->fakeSpmb([
             'https://spmb.test/api/spmb/v1/applicants/5/mark-paid' => Http::response([
@@ -1269,7 +1269,7 @@ class SpmbTest extends TestCase
                 'payment_method' => 'online',
             ]);
 
-        $response->assertRedirect(route('spmb.print', 5));
+        $response->assertRedirect(route('spmb.printDotMatrix', 5));
         $response->assertSessionHas('success', fn ($message) => str_contains($message, 'sudah tercatat lunas'));
     }
 

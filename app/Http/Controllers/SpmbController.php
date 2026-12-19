@@ -450,7 +450,7 @@ class SpmbController extends Controller
             $message .= ' Nomor pendaftaran: '.$nomor;
         }
 
-        return redirect()->route('spmb.print', $id)->with('success', $message);
+        return redirect()->route('spmb.printDotMatrix', $id)->with('success', $message);
     }
 
     private function activeAcademicYear(): string
