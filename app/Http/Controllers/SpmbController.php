@@ -281,6 +281,35 @@ class SpmbController extends Controller
         ]);
     }
 
+    public function printDotMatrix(int $id, SpmbApiClient $client): View|RedirectResponse
+    {
+        try {
+            $payload = $client->detail($id);
+        } catch (SpmbApiException $e) {
+            $redirect = back()->with('error', $this->messageWithFields($e));
+
+            if ($e->fieldErrors() !== []) {
+                $redirect = $redirect->withErrors($e->fieldErrors());
+            }
+
+            return $redirect;
+        }
+
+        $applicant = is_array($payload['data'] ?? null) ? $payload['data'] : [];
+        $isCancelled = !empty($applicant['is_cancelled'])
+            || strcasecmp(trim((string) ($applicant['status'] ?? '')), 'Dibatalkan') === 0;
+
+        if (($applicant['payment_status'] ?? null) !== 'paid' || $isCancelled) {
+            return back()->with('error', self::RECEIPT_NOT_ELIGIBLE);
+        }
+
+        return view('pages.spmb.print_dot_matrix', [
+            'applicant' => $applicant,
+            'paidAt' => $this->receiptDate($applicant['paid_at'] ?? null),
+            'createdAt' => $this->receiptDate($applicant['created_at'] ?? null, true),
+        ]);
+    }
+
     private function receiptDate(mixed $value, bool $toJakarta = false): ?string
     {
         if (!is_string($value) && !is_numeric($value)) {
