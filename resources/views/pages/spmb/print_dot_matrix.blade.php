@@ -193,7 +193,7 @@
         Uang Pendaftaran : @currency($amount)
         <span class="jumlah-new">@currency($amount)</span>
     </p>
-    <p class="tanggal-invoice">{{ \Carbon\Carbon::now()->format('d F Y') }}</p>
+    <p class="tanggal-invoice">{{ now('Asia/Jakarta')->format('d F Y') }}</p>
     <p class="admin">{{ auth()->user()?->name }}</p>
 
     <script>

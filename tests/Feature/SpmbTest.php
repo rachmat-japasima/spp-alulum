@@ -1452,7 +1452,7 @@ class SpmbTest extends TestCase
 
     public function test_dot_matrix_print_renders_paid_receipt_values(): void
     {
-        Carbon::setTestNow('2026-07-12 10:00:00');
+        Carbon::setTestNow('2026-07-11 18:30:00');
 
         try {
             $this->fakeSpmb([
@@ -1485,7 +1485,7 @@ class SpmbTest extends TestCase
             $response->assertSee('<p class="tanggal">10-Jul-2026</p>', false);
             $response->assertSee('<p class="tahun">2026/2027</p>', false);
             $response->assertSee('Rp. 250.000');
-            $response->assertSee('12 July 2026');
+            $response->assertSee('<p class="tanggal-invoice">12 July 2026</p>', false);
             $response->assertSee('Kasir');
             $response->assertSee('window.print()', false);
             $response->assertSee('window.close()', false);
