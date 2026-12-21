@@ -96,8 +96,8 @@
 
         .jumlah-new {
             position: absolute;
-            margin-top: 2.0cm;
-            margin-left: 1.3cm;
+            margin-top: 7.5cm;
+            margin-left: 14.3cm;
         }
 
 
@@ -191,8 +191,8 @@
     <p class="tahun">{{ $value('academic_year') }}</p>
     <p class="detail">
         Uang Pendaftaran : @currency($amount)
-        <span class="jumlah-new">@currency($amount)</span>
     </p>
+    <p class="jumlah-new">@currency($amount)</p>
     <p class="tanggal-invoice">{{ now('Asia/Jakarta')->format('d F Y') }}</p>
     <p class="admin">{{ auth()->user()?->name }}</p>
 
